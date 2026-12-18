@@ -56,8 +56,16 @@ export default function Toolbar() {
   const drawingMode = useEditorStore((s) => s.drawingMode);
 
   useWindowEvent(OPEN_SECTION_OPERATIONS_EVENT, () => setShowSectionOperations(true));
-  useWindowEvent(OPEN_ARRAY_COPY_EVENT, () => setShowArrayCopy(true));
-  useWindowEvent(OPEN_GUIDE_MANAGER_EVENT, () => setShowGuideManager(true));
+  useWindowEvent(OPEN_ARRAY_COPY_EVENT, () => {
+    const state = useEditorStore.getState();
+    if (!state.canvas || state.isRestoring || state.selectedObjectIds.length === 0) return;
+    setShowArrayCopy(true);
+  });
+  useWindowEvent(OPEN_GUIDE_MANAGER_EVENT, () => {
+    const state = useEditorStore.getState();
+    if (!state.canvas || state.isRestoring) return;
+    setShowGuideManager(true);
+  });
 
   const handleSaveJSON = () => {
     const input = selectCanvasStateInput(useEditorStore.getState());

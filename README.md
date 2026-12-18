@@ -169,7 +169,7 @@ CAD PDF files are generated in millimetres with the requested physical paper siz
 - Node.js 20 or later (the CI environment uses Node.js 20)
 - npm
 
-KaTeX is pinned to `0.18.2` for its trust-restriction security fix and compatibility with the Node.js 20 CI toolchain. Check the Node.js requirement of its CLI dependency before upgrading it.
+KaTeX is at `0.19.0` for its trust-restriction security fix and compatibility with the Node.js 20 CI toolchain. Check the Node.js requirement of its CLI dependency before upgrading it.
 
 ### Install and run
 
@@ -276,6 +276,9 @@ The trace domain stages, intermediate-data validation, Fabric conversion, Worker
 - Added rectangular and polar array copy with configurable spacing/angles, center options, and single-step Undo/Redo.
 - Added Numeric Guide Manager for exact coordinate entry, centering, and individual/bulk guide deletion.
 - Refactored `Canvas.tsx` into focused hooks (`useAltDragClone`, `useNodeEditTool`, `useLatexPlacement`) and pure utilities (`smartGuides.ts`, `stretch.ts`, `canvasOverlay.ts`), unified `safeStorage.ts` and `guards.ts`, and removed deprecated `_skipHistoryPush`.
+
+### v1.3.0
+
 - Added non-destructive image cropping with Undo/Redo and persistent source pixels.
 - Added R12 ARC and POLYLINE bulge import/export, Bézier pen and node constraints.
 - Added illustration pages, schema v4 migration and multi-page PDF export.

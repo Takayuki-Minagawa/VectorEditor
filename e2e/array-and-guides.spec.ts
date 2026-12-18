@@ -72,6 +72,11 @@ test('creates rectangular and polar arrays and reverts each in one Undo step', a
   await dialog.getByRole('button', { name: '複製を実行' }).click();
 
   await expect.poll(async () => (await editorSnapshot(page)).objectCount).toBe(5);
+  const polarCenters = (await editorSnapshot(page)).centers.slice(1);
+  expect(polarCenters).toHaveLength(4);
+  const radii = polarCenters.map((pt) => Math.hypot(pt.x - 400, pt.y - 300));
+  radii.forEach((radius) => expect(radius).toBeCloseTo(radii[0], -1));
+  expect(new Set(polarCenters.map((pt) => `${Math.round(pt.x / 10)},${Math.round(pt.y / 10)}`)).size).toBe(4);
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => (await editorSnapshot(page)).objectCount).toBe(2);
 });

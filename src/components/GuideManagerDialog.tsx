@@ -100,6 +100,12 @@ export default function GuideManagerDialog({ onClose }: Props) {
             step={step}
             value={positionDraft}
             onChange={(e) => setPositionDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && validPosition) {
+                e.preventDefault();
+                handleAdd();
+              }
+            }}
             data-autofocus
           />
         </div>

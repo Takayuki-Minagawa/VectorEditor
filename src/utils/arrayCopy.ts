@@ -1,11 +1,17 @@
 import * as fabric from 'fabric';
 import { applyCadLayers } from './cadLayers';
 import { createAsyncCanvasMutationGuard } from './canvasCommands';
-import { releaseActiveSelectionObjects } from './fabricObjectTree';
+import {
+  getFabricMetadata,
+  setFabricMetadataValues,
+  type SemanticAnchor,
+} from './fabricObjectMetadata';
+import { collectFabricObjectTree, releaseActiveSelectionObjects } from './fabricObjectTree';
 import { reassignObjectIdsAndReferences } from './objectIds';
 import { updateLinkedSemanticObjects } from './semanticObjects';
 
 export const MAX_ARRAY_COPIES = 200;
+export const MAX_TOTAL_ARRAY_OBJECTS = 1_000;
 
 export interface RectangularArraySpec {
   mode: 'rectangular';
@@ -107,6 +113,39 @@ export function rotatePointAround(
   };
 }
 
+function transformUnlinkedSemanticAnchors(
+  items: readonly fabric.FabricObject[],
+  transformPoint: (point: { x: number; y: number }) => { x: number; y: number },
+): void {
+  const shiftAnchor = (anchor: SemanticAnchor): SemanticAnchor => {
+    if (anchor.objectId) return anchor;
+    const next = transformPoint({ x: anchor.x, y: anchor.y });
+    return { x: next.x, y: next.y };
+  };
+
+  for (const node of collectFabricObjectTree(items)) {
+    const metadata = getFabricMetadata(node);
+    if (metadata.dimensionData) {
+      setFabricMetadataValues(node, {
+        dimensionData: {
+          ...metadata.dimensionData,
+          start: shiftAnchor(metadata.dimensionData.start),
+          end: shiftAnchor(metadata.dimensionData.end),
+        },
+      });
+    }
+    if (metadata.connectorData) {
+      setFabricMetadataValues(node, {
+        connectorData: {
+          ...metadata.connectorData,
+          from: shiftAnchor(metadata.connectorData.from),
+          to: shiftAnchor(metadata.connectorData.to),
+        },
+      });
+    }
+  }
+}
+
 export async function executeArrayCopy(
   canvas: fabric.Canvas,
   activeObject: fabric.FabricObject,
@@ -117,8 +156,16 @@ export async function executeArrayCopy(
     ? computeRectangularOffsets(spec).map((offset) => ({ kind: 'rect' as const, ...offset }))
     : computePolarTransforms(spec).map((transform) => ({ kind: 'polar' as const, ...transform }));
 
+  const sourceItemCount = activeObject instanceof fabric.ActiveSelection
+    ? activeObject.getObjects().length
+    : 1;
+  if (placements.length * sourceItemCount > MAX_TOTAL_ARRAY_OBJECTS) {
+    throw new Error(`Total arrayed objects exceed limit of ${MAX_TOTAL_ARRAY_OBJECTS}`);
+  }
+
   const canCommit = createAsyncCanvasMutationGuard(canvas);
   const rawClones: fabric.FabricObject[] = [];
+  const createdRoots: fabric.FabricObject[] = [];
 
   try {
     for (let index = 0; index < placements.length; index += 1) {
@@ -131,11 +178,22 @@ export async function executeArrayCopy(
       rawClones.push(cloned);
     }
 
-    const createdRoots: fabric.FabricObject[] = [];
-    rawClones.forEach((cloned, index) => {
+    let placementIndex = 0;
+    while (rawClones.length > 0) {
+      const cloned = rawClones.shift()!;
+      const placement = placements[placementIndex];
+      placementIndex += 1;
       const items = releaseActiveSelectionObjects(cloned);
-      reassignObjectIdsAndReferences(items);
-      const placement = placements[index];
+      // Drop references pointing to objects outside each copied group so copied
+      // dimensions/connectors do not snap back to the unmoved source shape.
+      reassignObjectIdsAndReferences(items, { dropExternalReferences: true });
+      transformUnlinkedSemanticAnchors(items, (point) => (
+        placement.kind === 'rect'
+          ? { x: point.x + placement.dx, y: point.y + placement.dy }
+          : spec.mode === 'polar'
+            ? rotatePointAround(point, { x: spec.centerX, y: spec.centerY }, placement.angleDeg)
+            : point
+      ));
       for (const item of items) {
         if (placement.kind === 'rect') {
           item.set({
@@ -161,23 +219,27 @@ export async function executeArrayCopy(
         item.setCoords();
         createdRoots.push(item);
       }
-    });
+    }
 
     canvas.discardActiveObject();
-    createdRoots.forEach((root) => canvas.add(root));
+    canvas.add(...createdRoots);
     updateLinkedSemanticObjects(canvas);
-    applyCadLayers(canvas);
 
     if (createdRoots.length === 1) {
       canvas.setActiveObject(createdRoots[0]);
     } else if (createdRoots.length > 1) {
       canvas.setActiveObject(new fabric.ActiveSelection(createdRoots, { canvas }));
     }
+    applyCadLayers(canvas);
     canvas.requestRenderAll();
     pushHistory();
     return createdRoots.length;
   } catch (error) {
     rawClones.forEach((item) => item.dispose());
+    if (!canvas.destroyed && !canvas.disposed && createdRoots.length > 0) {
+      canvas.remove(...createdRoots);
+    }
+    createdRoots.forEach((item) => item.dispose());
     throw error;
   }
 }
