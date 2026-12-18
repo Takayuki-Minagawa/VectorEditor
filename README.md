@@ -1,6 +1,6 @@
 # Vector Illustration Editor
 
-Vector Illustration Editor v1.3.0 is a browser-based editor for diagrams, illustrations, floor plans, and other vector drawings. It combines an office-style illustration workflow with a real-scale CAD mode and keeps project data in the browser unless the user explicitly exports it.
+Vector Illustration Editor v1.4.0 is a browser-based editor for diagrams, illustrations, floor plans, and other vector drawings. It combines an office-style illustration workflow with a real-scale CAD mode and keeps project data in the browser unless the user explicitly exports it.
 
 **日本語:** 資料・マニュアル・教材向けの挿絵から、実寸ベースの建築図面まで作成できるブラウザ版ベクターエディタです。UI は日本語（初期設定）と英語に対応しています。
 
@@ -11,6 +11,12 @@ Vector Illustration Editor v1.3.0 is a browser-based editor for diagrams, illust
 - Import and export R12 `ARC` and 2D `POLYLINE` bulge segments. Nonuniform transforms are exported as warned polyline approximations.
 - Manage up to 50 illustration pages with independent sizes, backgrounds and objects. Export the complete document as a multi-page PDF.
 - JSON, projects, backups, auto-save and Undo/Redo retain pages in schema v4. Older v1–v3 documents open as one page.
+
+## Highlights in v1.4.0
+
+- Linear and radial gradient fills (with angle control) and drop shadows (color, blur, X/Y offset) in the Property Panel, preserved across stroke/opacity edits and JSON/SVG/PNG/PDF exports
+- Rectangular and polar array copy (`Array copy`) with CAD unit awareness, optional item rotation around a configurable center, and single-step Undo/Redo
+- Numeric Guide Manager (`Manage guides`) for adding, centering, inspecting, and deleting horizontal/vertical guides by exact coordinates
 
 ## Highlights in v1.3.0
 
@@ -163,7 +169,7 @@ CAD PDF files are generated in millimetres with the requested physical paper siz
 - Node.js 20 or later (the CI environment uses Node.js 20)
 - npm
 
-KaTeX is pinned to `0.18.2` for its trust-restriction security fix and compatibility with the Node.js 20 CI toolchain. Check the Node.js requirement of its CLI dependency before upgrading it.
+KaTeX is at `0.19.0` for its trust-restriction security fix and compatibility with the Node.js 20 CI toolchain. Check the Node.js requirement of its CLI dependency before upgrading it.
 
 ### Install and run
 
@@ -194,14 +200,14 @@ CI runs lint, type checking, unit tests, production dependency auditing, build, 
 
 | Library | Version | Purpose |
 |---|---:|---|
-| React / React DOM | 19.2 | UI |
+| React / React DOM | 19.3 | UI |
 | TypeScript | 5.9 | Static types and build checks |
 | Fabric.js | 7.4 | Canvas rendering and object manipulation |
 | polygon-clipping | 0.15 | Section union and difference operations |
 | Zustand | 5.0 | Editor, UI, and i18n state |
 | jsPDF | 4.2 | PDF generation |
-| svg2pdf.js | 2.7 | SVG-to-PDF rendering |
-| KaTeX | 0.18.2 | LaTeX rendering |
+| svg2pdf.js | 2.8 | SVG-to-PDF rendering |
+| KaTeX | 0.19.0 | LaTeX rendering |
 | html2canvas | 1.4 | LaTeX bitmap capture |
 | Vite | 7.3 | Development and production build |
 | Vitest / Testing Library | 4.1 / 16.3 | Unit and component tests |
@@ -264,7 +270,14 @@ The trace domain stages, intermediate-data validation, Fabric conversion, Worker
 
 ## Changelog
 
-### Unreleased
+### v1.4.0
+
+- Added linear and radial gradient fills and drop shadows with Property Panel controls, serialization round-trip support, and stroke-edit fill preservation.
+- Added rectangular and polar array copy with configurable spacing/angles, center options, and single-step Undo/Redo.
+- Added Numeric Guide Manager for exact coordinate entry, centering, and individual/bulk guide deletion.
+- Refactored `Canvas.tsx` into focused hooks (`useAltDragClone`, `useNodeEditTool`, `useLatexPlacement`) and pure utilities (`smartGuides.ts`, `stretch.ts`, `canvasOverlay.ts`), unified `safeStorage.ts` and `guards.ts`, and removed deprecated `_skipHistoryPush`.
+
+### v1.3.0
 
 - Added non-destructive image cropping with Undo/Redo and persistent source pixels.
 - Added R12 ARC and POLYLINE bulge import/export, Bézier pen and node constraints.

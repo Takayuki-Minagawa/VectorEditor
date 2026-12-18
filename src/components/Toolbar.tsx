@@ -19,10 +19,13 @@ import {
   restoreDocumentData,
 } from '../utils/documentSerializer';
 import NumericMoveDialog from './NumericMoveDialog';
+import ArrayCopyDialog from './ArrayCopyDialog';
+import GuideManagerDialog from './GuideManagerDialog';
 import ExportDialog from './ExportDialog';
 import DxfImportDialog from './DxfImportDialog';
 import { updateLinkedSemanticObjects } from '../utils/semanticObjects';
 import { OPEN_SECTION_OPERATIONS_EVENT } from '../utils/sectionUiEvents';
+import { OPEN_ARRAY_COPY_EVENT, OPEN_GUIDE_MANAGER_EVENT } from '../utils/productivityUiEvents';
 import { openTraceDialog } from '../utils/traceUiEvents';
 import SectionOperationsDialog from './SectionOperationsDialog';
 
@@ -32,10 +35,13 @@ export default function Toolbar() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const [showNumericMove, setShowNumericMove] = useState(false);
+  const [showArrayCopy, setShowArrayCopy] = useState(false);
+  const [showGuideManager, setShowGuideManager] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [showDxfImport, setShowDxfImport] = useState(false);
   const [showSectionOperations, setShowSectionOperations] = useState(false);
   const canvas = useEditorStore((s) => s.canvas);
+  const selectedObjectIds = useEditorStore((s) => s.selectedObjectIds);
   const undo = useEditorStore((s) => s.undo);
   const redo = useEditorStore((s) => s.redo);
   const historyIndex = useEditorStore((s) => s.historyIndex);
@@ -50,6 +56,16 @@ export default function Toolbar() {
   const drawingMode = useEditorStore((s) => s.drawingMode);
 
   useWindowEvent(OPEN_SECTION_OPERATIONS_EVENT, () => setShowSectionOperations(true));
+  useWindowEvent(OPEN_ARRAY_COPY_EVENT, () => {
+    const state = useEditorStore.getState();
+    if (!state.canvas || state.isRestoring || state.selectedObjectIds.length === 0) return;
+    setShowArrayCopy(true);
+  });
+  useWindowEvent(OPEN_GUIDE_MANAGER_EVENT, () => {
+    const state = useEditorStore.getState();
+    if (!state.canvas || state.isRestoring) return;
+    setShowGuideManager(true);
+  });
 
   const handleSaveJSON = () => {
     const input = selectCanvasStateInput(useEditorStore.getState());
@@ -245,6 +261,7 @@ export default function Toolbar() {
         <button className="toolbar-btn" onClick={handleDeleteSelected} title={t('tip_delete')}>{t('delete')}</button>
         <button className="toolbar-btn" onClick={handleSelectAll} title={t('tip_selectAll')}>{t('selectAll')}</button>
         <button className="toolbar-btn" onClick={() => setShowNumericMove(true)} title={t('tip_numericMove')}>{t('numericMove')}</button>
+        <button className="toolbar-btn" onClick={() => setShowArrayCopy(true)} disabled={!canvas || isRestoring || selectedObjectIds.length === 0}>{t('arrayCopy')}</button>
       </div>
 
       <div className="toolbar-separator" />
@@ -276,6 +293,7 @@ export default function Toolbar() {
       <div className="toolbar-group">
         <span className="toolbar-group-label">{t('view')}</span>
         <button className={`toolbar-btn ${gridVisible ? 'active' : ''}`} onClick={toggleGrid}>{t('grid')}</button>
+        <button className="toolbar-btn" onClick={() => setShowGuideManager(true)} disabled={!canvas || isRestoring}>{t('guideManager')}</button>
       </div>
 
       <div className="toolbar-separator" />
@@ -292,6 +310,12 @@ export default function Toolbar() {
       </div>
       {showNumericMove && (
         <NumericMoveDialog onClose={() => setShowNumericMove(false)} />
+      )}
+      {showArrayCopy && (
+        <ArrayCopyDialog onClose={() => setShowArrayCopy(false)} />
+      )}
+      {showGuideManager && (
+        <GuideManagerDialog onClose={() => setShowGuideManager(false)} />
       )}
       {showExport && (
         <ExportDialog onClose={() => setShowExport(false)} />
