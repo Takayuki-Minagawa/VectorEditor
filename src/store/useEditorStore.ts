@@ -113,8 +113,6 @@ export interface EditorStore {
   endHistoryTransaction: () => void;
   cancelHistoryTransaction: () => void;
   restoreEditorSettings: (snapshot: CanvasSnapshot) => void;
-  /** @deprecated Use isRestoring. Kept for existing event handlers. */
-  _skipHistoryPush: boolean;
 
   // Smart guides (object-to-object snap)
   snapToObjects: boolean;
@@ -278,7 +276,7 @@ export const useEditorStore = create<EditorStore>((set, get) => {
     const state = get();
     if (
       !state.canvas
-      || state._skipHistoryPush
+      || state.isRestoring
       || historyService.isHistorySuspended
     ) {
       return;
@@ -632,7 +630,6 @@ export const useEditorStore = create<EditorStore>((set, get) => {
     historyIndex: -1,
     isRestoring: false,
     revision: 0,
-    _skipHistoryPush: false,
     pushHistory: () => recordHistoryChange('objects'),
     resetHistory: (initialSnapshot) => {
       historyRequestId += 1;
@@ -775,7 +772,6 @@ historyService.setRestoringListener((isRestoring) => {
   }
   useEditorStore.setState({
     isRestoring,
-    _skipHistoryPush: isRestoring,
   });
 });
 

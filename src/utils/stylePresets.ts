@@ -1,5 +1,6 @@
 import { makeLayerStyleIndividual } from './cadLayers';
 import * as fabric from 'fabric';
+import { safeGetJson, safeSetJson } from './safeStorage';
 
 const LEGACY_STORAGE_KEY = 'vectoreditor-current-style-v1';
 const STORAGE_PREFIX = 'vectoreditor-current-style-v2';
@@ -57,41 +58,32 @@ function isFontStyle(value: unknown): value is string {
 
 export function loadCurrentEditorStyle(kind: EditorStyleKind = 'shape'): EditorStyle {
   const fallback = DEFAULT_EDITOR_STYLES[kind];
-  try {
-    const stored = localStorage.getItem(`${STORAGE_PREFIX}-${kind}`)
-      ?? localStorage.getItem(LEGACY_STORAGE_KEY);
-    const parsed = JSON.parse(stored ?? 'null') as Partial<EditorStyle> | null;
-    if (!parsed || typeof parsed.fill !== 'string' || typeof parsed.stroke !== 'string') {
-      return { ...fallback };
-    }
-    return {
-      fill: parsed.fill,
-      stroke: parsed.stroke,
-      strokeWidth: isFiniteNumber(parsed.strokeWidth) ? Math.max(0, parsed.strokeWidth) : fallback.strokeWidth,
-      opacity: isFiniteNumber(parsed.opacity) ? Math.min(1, Math.max(0, parsed.opacity)) : fallback.opacity,
-      strokeDashArray: Array.isArray(parsed.strokeDashArray)
-        ? parsed.strokeDashArray.filter(isFiniteNumber).map((value) => Math.max(0, value))
-        : undefined,
-      fontFamily: typeof parsed.fontFamily === 'string' && parsed.fontFamily.trim()
-        ? parsed.fontFamily
-        : fallback.fontFamily,
-      fontSize: isFiniteNumber(parsed.fontSize) && parsed.fontSize > 0
-        ? Math.min(1000, parsed.fontSize)
-        : fallback.fontSize,
-      fontWeight: isFontWeight(parsed.fontWeight) ? parsed.fontWeight : fallback.fontWeight,
-      fontStyle: isFontStyle(parsed.fontStyle) ? parsed.fontStyle : fallback.fontStyle,
-    };
-  } catch {
+  const parsed = safeGetJson<Partial<EditorStyle>>(`${STORAGE_PREFIX}-${kind}`)
+    ?? safeGetJson<Partial<EditorStyle>>(LEGACY_STORAGE_KEY);
+  if (!parsed || typeof parsed.fill !== 'string' || typeof parsed.stroke !== 'string') {
     return { ...fallback };
   }
+  return {
+    fill: parsed.fill,
+    stroke: parsed.stroke,
+    strokeWidth: isFiniteNumber(parsed.strokeWidth) ? Math.max(0, parsed.strokeWidth) : fallback.strokeWidth,
+    opacity: isFiniteNumber(parsed.opacity) ? Math.min(1, Math.max(0, parsed.opacity)) : fallback.opacity,
+    strokeDashArray: Array.isArray(parsed.strokeDashArray)
+      ? parsed.strokeDashArray.filter(isFiniteNumber).map((value) => Math.max(0, value))
+      : undefined,
+    fontFamily: typeof parsed.fontFamily === 'string' && parsed.fontFamily.trim()
+      ? parsed.fontFamily
+      : fallback.fontFamily,
+    fontSize: isFiniteNumber(parsed.fontSize) && parsed.fontSize > 0
+      ? Math.min(1000, parsed.fontSize)
+      : fallback.fontSize,
+    fontWeight: isFontWeight(parsed.fontWeight) ? parsed.fontWeight : fallback.fontWeight,
+    fontStyle: isFontStyle(parsed.fontStyle) ? parsed.fontStyle : fallback.fontStyle,
+  };
 }
 
 export function saveCurrentEditorStyle(style: EditorStyle, kind: EditorStyleKind = 'shape'): void {
-  try {
-    localStorage.setItem(`${STORAGE_PREFIX}-${kind}`, JSON.stringify(style));
-  } catch {
-    // The style still applies for this operation when storage is unavailable.
-  }
+  safeSetJson(`${STORAGE_PREFIX}-${kind}`, style);
 }
 
 export function styleKindForObject(object: fabric.FabricObject): EditorStyleKind {

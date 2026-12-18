@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import ja from './ja';
 import en from './en';
 import type { TranslationKeys } from './ja';
+import { safeGetItem, safeSetItem } from '../utils/safeStorage';
 
 export type Lang = 'ja' | 'en';
 
@@ -16,17 +17,12 @@ interface I18nStore {
 const STORAGE_KEY = 'vectoreditor-language-v1';
 
 function loadLanguage(): Lang {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'ja' || saved === 'en') return saved;
-  } catch {
-    // Fall back to Japanese when storage is unavailable.
-  }
-  return 'ja';
+  const saved = safeGetItem(STORAGE_KEY);
+  return saved === 'ja' || saved === 'en' ? saved : 'ja';
 }
 
 function applyLanguage(lang: Lang): void {
-  try { localStorage.setItem(STORAGE_KEY, lang); } catch { /* optional */ }
+  safeSetItem(STORAGE_KEY, lang);
   if (typeof document !== 'undefined') document.documentElement.lang = lang;
 }
 

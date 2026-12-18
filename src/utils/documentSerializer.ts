@@ -18,6 +18,7 @@ import { historyService } from './historyService';
 import { ensureObjectIdsRecursive } from './objectIds';
 import { validateSectionProfileData, type SectionProfileData } from '../domain/section';
 import { assertValidSectionProfileTopology } from './sectionTopology';
+import { isRecord } from './guards';
 
 export const DOCUMENT_VERSION = 4;
 export const MAX_DOCUMENT_PAGES = 50;
@@ -120,10 +121,6 @@ export function isDocumentRestoreSupersededError(
 
 interface ValidationBudget {
   nodes: number;
-}
-
-function isRecord(value: unknown): value is UnknownRecord {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function assertRecord(value: unknown, path: string): UnknownRecord {

@@ -11,6 +11,8 @@
  * `?restore=discard` for a deterministic blank start) and then from the
  * persisted preference.
  */
+import { safeGetItem, safeRemoveItem, safeSetItem } from './safeStorage';
+
 export type StartupRestorePolicy = 'auto' | 'ask' | 'discard';
 
 export const STARTUP_RESTORE_POLICIES: readonly StartupRestorePolicy[] = ['auto', 'ask', 'discard'];
@@ -54,23 +56,13 @@ export function readStartupRestoreQuery(search: string = typeof location === 'un
 }
 
 export function loadStartupRestorePreference(): StartupRestorePolicy {
-  if (typeof localStorage === 'undefined') return DEFAULT_STARTUP_RESTORE_POLICY;
-  try {
-    const saved = localStorage.getItem(STARTUP_RESTORE_STORAGE_KEY);
-    return isStartupRestorePolicy(saved) ? saved : DEFAULT_STARTUP_RESTORE_POLICY;
-  } catch {
-    return DEFAULT_STARTUP_RESTORE_POLICY;
-  }
+  const saved = safeGetItem(STARTUP_RESTORE_STORAGE_KEY);
+  return isStartupRestorePolicy(saved) ? saved : DEFAULT_STARTUP_RESTORE_POLICY;
 }
 
 export function saveStartupRestorePreference(policy: StartupRestorePolicy): void {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    if (policy === DEFAULT_STARTUP_RESTORE_POLICY) localStorage.removeItem(STARTUP_RESTORE_STORAGE_KEY);
-    else localStorage.setItem(STARTUP_RESTORE_STORAGE_KEY, policy);
-  } catch {
-    // The preference still applies for this session when storage is denied.
-  }
+  if (policy === DEFAULT_STARTUP_RESTORE_POLICY) safeRemoveItem(STARTUP_RESTORE_STORAGE_KEY);
+  else safeSetItem(STARTUP_RESTORE_STORAGE_KEY, policy);
 }
 
 /** URL override first, then the persisted preference, then the default. */
