@@ -10,30 +10,8 @@ import { bezierPathData } from '../utils/bezierPath';
 import {
   ensureObjectId,
   generateObjectId,
-  reassignObjectIdsAndReferences,
 } from '../utils/objectIds';
-import { releaseActiveSelectionObjects } from '../utils/fabricObjectTree';
 import { disposeAll } from '../utils/disposers';
-import {
-  createAsyncCanvasMutationGuard,
-  executeCanvasTransaction,
-} from '../utils/canvasCommands';
-import {
-  attachNodeEditControls,
-  convertLineToPolylineWithNode,
-  deletePathNode,
-  deletePolylineNode,
-  detachNodeEditControls,
-  findNodeAtScenePoint,
-  hasNodeEditControls,
-  insertPathNode,
-  insertPolylineNode,
-  isNodeEditableObject,
-  refreshNodeEditControls,
-  remapLineAnchorsToPolyline,
-  retargetVertexAnchorsAfterDelete,
-  shiftVertexAnchorsAfterInsert,
-} from '../utils/nodeEditing';
 import { applyOrtho, ORTHO_TOOLS, snapVal } from '../utils/drawingGeometry';
 import {
   applyObjectDefaults as applyDefaults,
@@ -43,6 +21,9 @@ import {
 import { useCadViewport } from '../hooks/useCadViewport';
 import { useDrawingSession } from '../hooks/useDrawingSession';
 import { useRafCursorPosition } from '../hooks/useRafCursorPosition';
+import { useAltDragClone } from '../hooks/useAltDragClone';
+import { useNodeEditTool } from '../hooks/useNodeEditTool';
+import { useLatexPlacement } from '../hooks/useLatexPlacement';
 import {
   findCadSnap,
   snapCandidateToAnchor,
@@ -52,13 +33,24 @@ import type { SemanticAnchor } from '../utils/fabricObjectMetadata';
 import { setFabricMetadataValues } from '../utils/fabricObjectMetadata';
 import { updateLinkedSemanticObjects } from '../utils/semanticObjects';
 import { applyEditorStyle, loadCurrentEditorStyle } from '../utils/stylePresets';
-import { configureCanvasForTool } from '../utils/toolActivation';
+import { computeSmartGuideSnap, type SmartGuideLine } from '../utils/smartGuides';
+import { applyStretchToCanvas, normalizeDragRect, type DragRect } from '../utils/stretch';
+import { renderCanvasOverlays } from '../utils/canvasOverlay';
 import LatexDialog from './LatexDialog';
 import Ruler, { RulerCorner } from './Rulers';
 import StretchDialog from './StretchDialog';
 import MeasurePopup from './MeasurePopup';
 import type { MeasureResult } from './MeasurePopup';
 import IllustrationGrid from './IllustrationGrid';
+
+const PREVIEW_PATH_STYLE = {
+  stroke: '#1F4E79',
+  strokeWidth: 2,
+  strokeDashArray: [5, 4] as number[],
+  selectable: false,
+  evented: false,
+  objectCaching: false,
+};
 
 export default function Canvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -84,11 +76,9 @@ export default function Canvas() {
   const t = useI18n((s) => s.t);
 
   // Smart guide lines to render (set during object:moving)
-  const smartGuideLines = useRef<{ orientation: 'h' | 'v'; position: number }[]>([]);
+  const smartGuideLines = useRef<SmartGuideLine[]>([]);
   const osnapMarker = useRef<CadSnapCandidate | null>(null);
   const [measureResult, setMeasureResult] = useState<MeasureResult | null>(null);
-  const [latexPlacement, setLatexPlacement] = useState<{ x: number; y: number } | null>(null);
-  const latexOperationToken = useRef(0);
   // Wrapper element exposed as state so rulers receive it without reading a ref during render
   const [wrapperEl, setWrapperEl] = useState<HTMLDivElement | null>(null);
   const setWrapperRef = useCallback((el: HTMLDivElement | null) => {
@@ -97,7 +87,7 @@ export default function Canvas() {
   }, []);
 
   // Stretch tool state
-  const [stretchBox, setStretchBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const [stretchBox, setStretchBox] = useState<DragRect | null>(null);
 
   const {
     isPanning,
@@ -136,21 +126,11 @@ export default function Canvas() {
   const { scheduleCursorPosition, clearCursorPosition } = useRafCursorPosition();
   const previousTool = useRef(activeTool);
 
-  useEffect(() => useEditorStore.subscribe((state, previous) => {
-    if (state.activeTool !== previous.activeTool && state.activeTool !== 'latex') {
-      latexOperationToken.current += 1;
-      setLatexPlacement(null);
-    }
-  }), []);
-
   useEffect(() => {
     if (previousTool.current === activeTool) return;
     cancelSession();
     if (fabricRef.current) fabricRef.current.selection = activeTool === 'select';
     osnapMarker.current = null;
-    if (activeTool !== 'latex') {
-      latexOperationToken.current += 1;
-    }
     previousTool.current = activeTool;
   }, [activeTool, cancelSession]);
 
@@ -190,6 +170,28 @@ export default function Canvas() {
     },
     [setActiveTool, pushHistory],
   );
+
+  const {
+    latexPlacement,
+    setLatexPlacement,
+    handleLatexPlace,
+    handleLatexCancel,
+  } = useLatexPlacement({
+    canvas: storeCanvas,
+    activeTool,
+    finishSession,
+    cancelSession,
+    finishDrawing,
+    setActiveTool,
+  });
+
+  useAltDragClone(storeCanvas, pushHistory);
+  useNodeEditTool({
+    canvas: storeCanvas,
+    activeTool,
+    pushHistory,
+    t,
+  });
 
   const getDimensionLabel = useCallback((distance: number) => {
     const { drawingMode: dm, cadUnit: cu } = useEditorStore.getState();
@@ -314,91 +316,6 @@ export default function Canvas() {
       pushHistory();
     };
 
-    // Alt+drag to duplicate
-    let altClonePreviews: Array<{
-      object: fabric.FabricObject;
-      opacity: number;
-    }> = [];
-    let cloneRequested = false;
-    let cloneGeneration = 0;
-    let dragActive = false;
-    let altHistoryTransactionActive = false;
-    let altCloneCanCommit: (() => boolean) | null = null;
-
-    const beginAltHistoryTransaction = () => {
-      if (altHistoryTransactionActive) return;
-      useEditorStore.getState().beginHistoryTransaction();
-      altHistoryTransactionActive = true;
-    };
-
-    const finishAltCloneGesture = () => {
-      const hadClone = altClonePreviews.length > 0;
-      const canCommit = altCloneCanCommit?.() ?? true;
-      if (!canCommit) {
-        if (!canvas.destroyed && !canvas.disposed) {
-          canvas.remove(...altClonePreviews.map(({ object }) => object));
-        }
-        altClonePreviews.forEach(({ object }) => object.dispose());
-        altClonePreviews = [];
-      }
-      altClonePreviews.forEach(({ object, opacity }) => {
-        object.set({ opacity });
-        object.setCoords();
-      });
-      altClonePreviews = [];
-      altCloneCanCommit = null;
-      if (hadClone && canCommit && !canvas.destroyed && !canvas.disposed) {
-        canvas.requestRenderAll();
-        // This marks the open history transaction dirty after preview opacity
-        // has been restored, so only the final clone state is committed.
-        pushHistory();
-      }
-      if (altHistoryTransactionActive) {
-        useEditorStore.getState().endHistoryTransaction();
-        altHistoryTransactionActive = false;
-      }
-    };
-
-    const handleAltCloneMoving = (opt: fabric.BasicTransformEvent & { target: fabric.FabricObject }) => {
-      dragActive = true;
-      if (opt.e.altKey && altClonePreviews.length === 0 && !cloneRequested) {
-        const original = opt.target;
-        if (!original) return;
-        beginAltHistoryTransaction();
-        cloneRequested = true;
-        const generation = cloneGeneration;
-        const clonePosition = { left: original.left, top: original.top };
-        const canCommit = createAsyncCanvasMutationGuard(canvas);
-        altCloneCanCommit = canCommit;
-        original.clone().then((cloned: fabric.FabricObject) => {
-          if (!dragActive || generation !== cloneGeneration || !canCommit()) {
-            cloned.dispose();
-            return;
-          }
-          cloned.set(clonePosition);
-          const clones = releaseActiveSelectionObjects(cloned);
-          reassignObjectIdsAndReferences(clones);
-          altClonePreviews = clones.map((object) => {
-            const opacity = object.opacity ?? 1;
-            object.set({ opacity: opacity * 0.5 });
-            object.setCoords();
-            return { object, opacity };
-          });
-          canvas.add(...clones);
-        }).catch(() => {
-          // A failed clone must not leave the gesture permanently armed.
-        }).finally(() => {
-          if (generation === cloneGeneration) cloneRequested = false;
-        });
-      }
-    };
-    const handleAltCloneMouseUp = () => {
-      dragActive = false;
-      cloneGeneration += 1;
-      cloneRequested = false;
-      finishAltCloneGesture();
-    };
-
     // Shift: constrain rotation to 15-degree steps
     const handleObjectRotating = (opt: fabric.BasicTransformEvent & { target: fabric.FabricObject }) => {
       if (opt.e.shiftKey && opt.target) {
@@ -407,26 +324,14 @@ export default function Canvas() {
       }
     };
 
-    const disposeEvents = disposeAll([
+    return disposeAll([
       canvas.on('selection:created', updateSelection),
       canvas.on('selection:updated', updateSelection),
       canvas.on('selection:cleared', clearSelection),
       canvas.on('object:modified', handleObjectModified),
       canvas.on('path:created', handlePathCreated),
-      canvas.on('object:moving', handleAltCloneMoving),
-      canvas.on('mouse:up', handleAltCloneMouseUp),
       canvas.on('object:rotating', handleObjectRotating),
     ]);
-    return () => {
-      dragActive = false;
-      cloneGeneration += 1;
-      if (canvas.destroyed) {
-        if (altHistoryTransactionActive) useEditorStore.getState().cancelHistoryTransaction();
-      } else {
-        finishAltCloneGesture();
-      }
-      disposeEvents();
-    };
   }, [setSelectedObjectIds, pushHistory, getDimensionLabel]);
 
   // Grid snap on object moving
@@ -458,115 +363,30 @@ export default function Canvas() {
       const target = opt.target as fabric.FabricObject | undefined;
       if (!target) return;
       const snapThreshold = SNAP_THRESHOLD_PX / Math.max(canvas.getZoom(), 0.001);
+      const { snapToObjects, snapToGuides, guides } = useEditorStore.getState();
+      const otherBounds = snapToObjects
+        ? canvas.getObjects()
+          .filter((obj) => obj !== target && !(target as fabric.ActiveSelection)?.getObjects?.()?.includes(obj))
+          .map((obj) => obj.getBoundingRect())
+        : [];
+      const result = computeSmartGuideSnap({
+        targetBound: target.getBoundingRect(),
+        otherBounds,
+        guides,
+        snapThreshold,
+        snapToObjects,
+        snapToGuides,
+      });
 
-      const { snapToObjects: doObj, snapToGuides: doGuide, guides: guideList } = useEditorStore.getState();
-      if (!doObj && !doGuide) {
-        smartGuideLines.current = [];
-        return;
-      }
-
-      const bound = target.getBoundingRect();
-      const tLeft = bound.left;
-      const tRight = bound.left + bound.width;
-      const tCenterX = bound.left + bound.width / 2;
-      const tTop = bound.top;
-      const tBottom = bound.top + bound.height;
-      const tCenterY = bound.top + bound.height / 2;
-
-      const newGuides: { orientation: 'h' | 'v'; position: number }[] = [];
-      let snapDx = 0;
-      let snapDy = 0;
-      let snappedX = false;
-      let snappedY = false;
-
-      // Snap to other objects
-      if (doObj) {
-        const objects = canvas.getObjects();
-        for (const obj of objects) {
-          if (obj === target || (target as fabric.ActiveSelection)?.getObjects?.()?.includes(obj)) continue;
-
-          const ob = obj.getBoundingRect();
-          const oLeft = ob.left;
-          const oRight = ob.left + ob.width;
-          const oCenterX = ob.left + ob.width / 2;
-          const oTop = ob.top;
-          const oBottom = ob.top + ob.height;
-          const oCenterY = ob.top + ob.height / 2;
-
-          // Vertical snap lines (X-axis alignment)
-          if (!snappedX) {
-            const xPairs: [number, number][] = [
-              [tLeft, oLeft], [tLeft, oRight], [tLeft, oCenterX],
-              [tRight, oLeft], [tRight, oRight], [tRight, oCenterX],
-              [tCenterX, oCenterX], [tCenterX, oLeft], [tCenterX, oRight],
-            ];
-            for (const [tVal, oVal] of xPairs) {
-              if (Math.abs(tVal - oVal) < snapThreshold) {
-                snapDx = oVal - tVal;
-                newGuides.push({ orientation: 'v', position: oVal });
-                snappedX = true;
-                break;
-              }
-            }
-          }
-
-          // Horizontal snap lines (Y-axis alignment)
-          if (!snappedY) {
-            const yPairs: [number, number][] = [
-              [tTop, oTop], [tTop, oBottom], [tTop, oCenterY],
-              [tBottom, oTop], [tBottom, oBottom], [tBottom, oCenterY],
-              [tCenterY, oCenterY], [tCenterY, oTop], [tCenterY, oBottom],
-            ];
-            for (const [tVal, oVal] of yPairs) {
-              if (Math.abs(tVal - oVal) < snapThreshold) {
-                snapDy = oVal - tVal;
-                newGuides.push({ orientation: 'h', position: oVal });
-                snappedY = true;
-                break;
-              }
-            }
-          }
-
-          if (snappedX && snappedY) break;
-        }
-      }
-
-      // Snap to guide lines
-      if (doGuide && guideList.length > 0) {
-        for (const g of guideList) {
-          if (g.orientation === 'v' && !snappedX) {
-            const xEdges = [tLeft, tRight, tCenterX];
-            for (const edge of xEdges) {
-              if (Math.abs(edge - g.position) < snapThreshold) {
-                snapDx = g.position - edge;
-                snappedX = true;
-                break;
-              }
-            }
-          }
-          if (g.orientation === 'h' && !snappedY) {
-            const yEdges = [tTop, tBottom, tCenterY];
-            for (const edge of yEdges) {
-              if (Math.abs(edge - g.position) < snapThreshold) {
-                snapDy = g.position - edge;
-                snappedY = true;
-                break;
-              }
-            }
-          }
-        }
-      }
-
-      // Apply snap offset
-      if (snapDx !== 0 || snapDy !== 0) {
+      if (result.snapDx !== 0 || result.snapDy !== 0) {
         target.set({
-          left: (target.left || 0) + snapDx,
-          top: (target.top || 0) + snapDy,
+          left: (target.left || 0) + result.snapDx,
+          top: (target.top || 0) + result.snapDy,
         });
         target.setCoords();
       }
 
-      smartGuideLines.current = newGuides;
+      smartGuideLines.current = result.guides;
       canvas.requestRenderAll();
     };
 
@@ -775,12 +595,7 @@ export default function Canvas() {
       if (session.kind === 'polyline') {
         const preview = new fabric.Polyline([...session.points, resolved.point], {
           fill: '',
-          stroke: '#1F4E79',
-          strokeWidth: 2,
-          strokeDashArray: [5, 4],
-          selectable: false,
-          evented: false,
-          objectCaching: false,
+          ...PREVIEW_PATH_STYLE,
         });
         setPreview(preview);
         return;
@@ -796,18 +611,15 @@ export default function Canvas() {
           }
         }
         const preview = new fabric.Path(bezierPathData(session.nodes, false, session.dragging ? undefined : resolved.point), {
-          fill: 'transparent', stroke: '#1F4E79', strokeWidth: 2,
-          strokeDashArray: [5, 4], selectable: false, evented: false, objectCaching: false,
+          fill: 'transparent',
+          ...PREVIEW_PATH_STYLE,
         });
         setPreview(preview);
         return;
       }
 
       if (session.kind === 'measuring' || session.kind === 'stretching') {
-        const left = Math.min(session.start.x, resolved.point.x);
-        const top = Math.min(session.start.y, resolved.point.y);
-        const width = Math.abs(resolved.point.x - session.start.x);
-        const height = Math.abs(resolved.point.y - session.start.y);
+        const { left, top, width, height } = normalizeDragRect(session.start, resolved.point);
         setPreview(new fabric.Rect({
           left,
           top,
@@ -866,22 +678,16 @@ export default function Canvas() {
 
       if (session.kind === 'stretching') {
         finishSession();
-        const left = Math.min(session.start.x, resolved.point.x);
-        const top = Math.min(session.start.y, resolved.point.y);
-        const width = Math.abs(resolved.point.x - session.start.x);
-        const height = Math.abs(resolved.point.y - session.start.y);
-        if (width >= 2 || height >= 2) {
-          setStretchBox({ left, top, width, height });
+        const rect = normalizeDragRect(session.start, resolved.point);
+        if (rect.width >= 2 || rect.height >= 2) {
+          setStretchBox(rect);
         }
         return;
       }
 
       if (session.kind === 'measuring') {
         finishSession();
-        const left = Math.min(session.start.x, resolved.point.x);
-        const top = Math.min(session.start.y, resolved.point.y);
-        const width = Math.abs(resolved.point.x - session.start.x);
-        const height = Math.abs(resolved.point.y - session.start.y);
+        const { left, top, width, height } = normalizeDragRect(session.start, resolved.point);
         if (width >= 2 || height >= 2) {
           const {
             drawingMode: mode,
@@ -1012,151 +818,8 @@ export default function Canvas() {
     cancelSession,
     scheduleCursorPosition,
     clearCursorPosition,
+    setLatexPlacement,
   ]);
-
-  // Node edit tool: per-node drag handles plus double-click insert/delete.
-  // Double-clicking a segment inserts a node (a line becomes a polyline, curve
-  // segments are de Casteljau split so the shape is unchanged); double-clicking
-  // an existing node deletes it.
-  useEffect(() => {
-    const canvas = fabricRef.current;
-    if (!canvas || activeTool !== 'nodeEdit') return;
-
-    const snapNodePointer = (point: { x: number; y: number }) => {
-      const { snapToGrid: snapping, gridSize: grid } = useEditorStore.getState();
-      return snapping
-        ? { x: snapVal(point.x, grid), y: snapVal(point.y, grid) }
-        : point;
-    };
-
-    const syncNodeControls = () => {
-      const active = canvas.getActiveObject();
-      canvas.getObjects().forEach((obj) => {
-        if (obj !== active) detachNodeEditControls(obj);
-      });
-      if (active && isNodeEditableObject(active)) {
-        attachNodeEditControls(active, snapNodePointer);
-      }
-      canvas.requestRenderAll();
-    };
-
-    const handleNodeDblClick = (opt: fabric.TPointerEventInfo) => {
-      const active = canvas.getActiveObject();
-      if (!active || !isNodeEditableObject(active)) return;
-      const scenePoint = canvas.getScenePoint(opt.e);
-      const tolerance = 12 / Math.max(canvas.getZoom(), 0.001);
-      const id = ensureObjectId(active);
-      const { showToast } = useEditorStore.getState();
-
-      const nodeRef = findNodeAtScenePoint(active, scenePoint, tolerance * 0.75);
-      if (nodeRef) {
-        const deleted = executeCanvasTransaction(
-          { canvas, pushHistory },
-          () => {
-            if (nodeRef.type === 'poly' && active instanceof fabric.Polyline) {
-              if (!deletePolylineNode(active, nodeRef.index)) return false;
-              retargetVertexAnchorsAfterDelete(canvas, id, nodeRef.index, {
-                closed: active instanceof fabric.Polygon,
-                pointCountBefore: active.points.length + 1,
-              });
-            } else if (nodeRef.type === 'path' && active instanceof fabric.Path) {
-              if (!deletePathNode(active, nodeRef.commandIndex)) return false;
-            } else {
-              // A plain line always keeps both endpoints.
-              return false;
-            }
-            refreshNodeEditControls(active, snapNodePointer);
-            return true;
-          },
-          { semanticUpdate: [id] },
-        );
-        if (deleted) showToast(t('nodeDeleteDone'), 'success');
-        else showToast(t('nodeDeleteMinPoints'), 'error');
-        return;
-      }
-
-      if (active instanceof fabric.Line) {
-        const replacement = convertLineToPolylineWithNode(active, scenePoint, tolerance);
-        if (!replacement) return;
-        executeCanvasTransaction(
-          { canvas, pushHistory },
-          () => {
-            detachNodeEditControls(active);
-            const stackIndex = canvas.getObjects().indexOf(active);
-            canvas.remove(active);
-            canvas.insertAt(stackIndex, replacement);
-            remapLineAnchorsToPolyline(canvas, id, replacement.points.length - 1);
-            canvas.setActiveObject(replacement);
-            return true;
-          },
-          { semanticUpdate: [id] },
-        );
-        showToast(t('nodeInsertDone'), 'success');
-        return;
-      }
-
-      const inserted = executeCanvasTransaction(
-        { canvas, pushHistory },
-        () => {
-          if (active instanceof fabric.Polyline) {
-            const insertedIndex = insertPolylineNode(active, scenePoint, tolerance);
-            if (insertedIndex === null) return false;
-            shiftVertexAnchorsAfterInsert(canvas, id, insertedIndex);
-          } else if (insertPathNode(active, scenePoint, tolerance) === null) {
-            return false;
-          }
-          refreshNodeEditControls(active, snapNodePointer);
-          return true;
-        },
-        { semanticUpdate: [id] },
-      );
-      if (inserted) showToast(t('nodeInsertDone'), 'success');
-    };
-
-    const handleNodeSelect = (opt: fabric.TPointerEventInfo) => {
-      const active = canvas.getActiveObject();
-      if (!(active instanceof fabric.Path)) {
-        useEditorStore.getState().setSelectedPathNode(null);
-        return;
-      }
-      const ref = findNodeAtScenePoint(active, canvas.getScenePoint(opt.e), 12 / Math.max(canvas.getZoom(), .001));
-      useEditorStore.getState().setSelectedPathNode(ref?.type === 'path' ? ref.commandIndex : null);
-    };
-
-    // While the node-edit tool is active, body drags on the node-edited object
-    // must not translate it. Lock flags cannot be used for this: the legacy
-    // lock bridge would persist them as metadata.locked in the next snapshot.
-    const blockBodyDrag = (opt: fabric.BasicTransformEvent & { target: fabric.FabricObject }) => {
-      const target = opt.target;
-      if (!target || !hasNodeEditControls(target)) return;
-      const original = opt.transform?.original as { left?: number; top?: number } | undefined;
-      if (!original || typeof original.left !== 'number' || typeof original.top !== 'number') return;
-      target.set({ left: original.left, top: original.top });
-      target.setCoords();
-    };
-
-    syncNodeControls();
-    const disposeNodeEvents = disposeAll([
-      canvas.on('selection:created', syncNodeControls),
-      canvas.on('selection:updated', syncNodeControls),
-      canvas.on('selection:cleared', syncNodeControls),
-      canvas.on('mouse:dblclick', handleNodeDblClick),
-      canvas.on('mouse:down', handleNodeSelect),
-      canvas.on('object:moving', blockBodyDrag),
-    ]);
-    return () => {
-      disposeNodeEvents();
-      if (!canvas.destroyed && !canvas.disposed) {
-        canvas.getObjects().forEach(detachNodeEditControls);
-        // The store configures the canvas for the next tool synchronously in
-        // setActiveTool, i.e. before this cleanup restores the saved control
-        // state. Re-apply the current tool's interaction state so switching
-        // straight to the select tool shows the normal transform handles.
-        configureCanvasForTool(canvas, useEditorStore.getState().activeTool);
-        canvas.requestRenderAll();
-      }
-    };
-  }, [activeTool, pushHistory, t]);
 
   // Render smart guide lines and stored guide lines via after:render
   useEffect(() => {
@@ -1164,149 +827,26 @@ export default function Canvas() {
     if (!canvas) return;
 
     const handler = () => {
-      const ctx = canvas.getContext();
       const vpt = canvas.viewportTransform;
-      const z = canvas.getZoom();
-      const panX = vpt?.[4] ?? 0;
-      const panY = vpt?.[5] ?? 0;
-      const w = canvas.width || 0;
-      const h = canvas.height || 0;
-
-      // Draw stored guide lines
-      const guideList = useEditorStore.getState().guides;
-      if (guideList.length > 0) {
-        ctx.save();
-        ctx.strokeStyle = '#00bcd4';
-        ctx.lineWidth = 1;
-        ctx.setLineDash([4, 4]);
-        for (const g of guideList) {
-          ctx.beginPath();
-          if (g.orientation === 'h') {
-            const sy = g.position * z + panY;
-            ctx.moveTo(0, sy);
-            ctx.lineTo(w, sy);
-          } else {
-            const sx = g.position * z + panX;
-            ctx.moveTo(sx, 0);
-            ctx.lineTo(sx, h);
-          }
-          ctx.stroke();
-        }
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
-
-      // Draw smart guide lines (temporary, during move)
-      const lines = smartGuideLines.current;
-      if (lines.length > 0) {
-        ctx.save();
-        ctx.strokeStyle = '#ff4081';
-        ctx.lineWidth = 1;
-        ctx.setLineDash([3, 3]);
-        for (const line of lines) {
-          ctx.beginPath();
-          if (line.orientation === 'h') {
-            const sy = line.position * z + panY;
-            ctx.moveTo(0, sy);
-            ctx.lineTo(w, sy);
-          } else {
-            const sx = line.position * z + panX;
-            ctx.moveTo(sx, 0);
-            ctx.lineTo(sx, h);
-          }
-          ctx.stroke();
-        }
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
-
-      renderPreview(ctx);
-
-      const marker = osnapMarker.current;
-      if (marker && useEditorStore.getState().drawingMode === 'cad') {
-        const x = marker.point.x * z + panX;
-        const y = marker.point.y * z + panY;
-        const radius = 5;
-        ctx.save();
-        ctx.strokeStyle = '#e91e63';
-        ctx.fillStyle = 'rgba(255,255,255,0.9)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        if (marker.kind === 'endpoint') {
-          ctx.rect(x - radius, y - radius, radius * 2, radius * 2);
-        } else if (marker.kind === 'midpoint') {
-          ctx.moveTo(x, y - radius);
-          ctx.lineTo(x + radius, y + radius);
-          ctx.lineTo(x - radius, y + radius);
-          ctx.closePath();
-        } else if (marker.kind === 'center') {
-          ctx.arc(x, y, radius, 0, Math.PI * 2);
-          ctx.moveTo(x - radius - 2, y);
-          ctx.lineTo(x + radius + 2, y);
-          ctx.moveTo(x, y - radius - 2);
-          ctx.lineTo(x, y + radius + 2);
-        } else {
-          ctx.moveTo(x - radius, y - radius);
-          ctx.lineTo(x + radius, y + radius);
-          ctx.moveTo(x + radius, y - radius);
-          ctx.lineTo(x - radius, y + radius);
-        }
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
+      const { guides, drawingMode: currentMode } = useEditorStore.getState();
+      renderCanvasOverlays(canvas.getContext(), {
+        guides,
+        smartGuides: smartGuideLines.current,
+        renderPreview,
+        osnapMarker: osnapMarker.current,
+        isCadMode: currentMode === 'cad',
+        viewport: {
+          zoom: canvas.getZoom(),
+          panX: vpt?.[4] ?? 0,
+          panY: vpt?.[5] ?? 0,
+          width: canvas.width || 0,
+          height: canvas.height || 0,
+        },
+      });
     };
 
     return canvas.on('after:render', handler);
   }, [renderPreview]);
-
-  const handleLatexPlace = useCallback(
-    (dataUrl: string, latexSource: string, latexFontSize: number) => {
-      const canvas = fabricRef.current;
-      if (!canvas || !latexPlacement) return;
-      const placement = { ...latexPlacement };
-      const operationToken = ++latexOperationToken.current;
-      const canCommit = createAsyncCanvasMutationGuard(canvas);
-
-      fabric.Image.fromURL(dataUrl).then((img) => {
-        if (
-          operationToken !== latexOperationToken.current
-          || !fabricRef.current
-          || !canCommit()
-        ) {
-          img.dispose();
-          return;
-        }
-        img.set({
-          left: placement.x,
-          top: placement.y,
-          scaleX: 1 / 3,
-          scaleY: 1 / 3,
-        });
-        const id = generateObjectId('latex');
-        applyDefaults(img, id, TOOL_DEFINITIONS.latex.objectKind);
-        setFabricMetadataValues(img, { latexSource, latexFontSize });
-        finishSession();
-        canvas.add(img);
-        finishDrawing(img);
-        setLatexPlacement(null);
-      }).catch(() => {
-        if (operationToken === latexOperationToken.current && canCommit()) {
-          cancelSession();
-          setLatexPlacement(null);
-          setActiveTool('select');
-        }
-      });
-    },
-    [latexPlacement, finishDrawing, finishSession, cancelSession, setActiveTool],
-  );
-
-  const handleLatexCancel = useCallback(() => {
-    latexOperationToken.current += 1;
-    cancelSession();
-    setLatexPlacement(null);
-    setActiveTool('select');
-  }, [cancelSession, setActiveTool]);
 
   const handleStretchApply = (inputDx: number, inputDy: number) => {
     const canvas = fabricRef.current;
@@ -1324,86 +864,7 @@ export default function Canvas() {
       return;
     }
 
-    const box = stretchBox;
-    const boxRight = box.left + box.width;
-    const boxBottom = box.top + box.height;
-
-    const pointIn = (px: number, py: number) =>
-      px >= box.left && px <= boxRight && py >= box.top && py <= boxBottom;
-
-    canvas.getObjects().forEach((obj) => {
-      const bounds = obj.getBoundingRect();
-      const objRight = bounds.left + bounds.width;
-      const objBottom = bounds.top + bounds.height;
-
-      const tlIn = pointIn(bounds.left, bounds.top);
-      const trIn = pointIn(objRight, bounds.top);
-      const blIn = pointIn(bounds.left, objBottom);
-      const brIn = pointIn(objRight, objBottom);
-
-      const count = [tlIn, trIn, blIn, brIn].filter(Boolean).length;
-
-      if (count === 0) return;
-
-      if (count === 4) {
-        obj.set({ left: (obj.left || 0) + dx, top: (obj.top || 0) + dy });
-        obj.setCoords();
-        return;
-      }
-
-      // Partially inside — stretch logic
-      if (obj instanceof fabric.Rect && (obj.angle || 0) === 0) {
-        const leftSideIn = tlIn || blIn;
-        const rightSideIn = trIn || brIn;
-        const topSideIn = tlIn || trIn;
-        const bottomSideIn = blIn || brIn;
-
-        // X direction
-        if (dx !== 0) {
-          if (leftSideIn && rightSideIn) {
-            obj.set({ left: (obj.left || 0) + dx });
-          } else if (rightSideIn) {
-            const dw = (obj.width || 1) * (obj.scaleX || 1);
-            const newDw = dw + dx;
-            if (newDw > 1) obj.set({ scaleX: newDw / (obj.width || 1) });
-          } else if (leftSideIn) {
-            const dw = (obj.width || 1) * (obj.scaleX || 1);
-            const newDw = dw - dx;
-            if (newDw > 1) {
-              obj.set({ left: (obj.left || 0) + dx, scaleX: newDw / (obj.width || 1) });
-            }
-          }
-        }
-
-        // Y direction
-        if (dy !== 0) {
-          if (topSideIn && bottomSideIn) {
-            obj.set({ top: (obj.top || 0) + dy });
-          } else if (bottomSideIn) {
-            const dh = (obj.height || 1) * (obj.scaleY || 1);
-            const newDh = dh + dy;
-            if (newDh > 1) obj.set({ scaleY: newDh / (obj.height || 1) });
-          } else if (topSideIn) {
-            const dh = (obj.height || 1) * (obj.scaleY || 1);
-            const newDh = dh - dy;
-            if (newDh > 1) {
-              obj.set({ top: (obj.top || 0) + dy, scaleY: newDh / (obj.height || 1) });
-            }
-          }
-        }
-
-        obj.setCoords();
-      } else {
-        // For non-Rect objects: move if center is inside the box
-        const cx = bounds.left + bounds.width / 2;
-        const cy = bounds.top + bounds.height / 2;
-        if (pointIn(cx, cy)) {
-          obj.set({ left: (obj.left || 0) + dx, top: (obj.top || 0) + dy });
-          obj.setCoords();
-        }
-      }
-    });
-
+    applyStretchToCanvas(canvas, stretchBox, dx, dy);
     updateLinkedSemanticObjects(canvas, getDimensionLabel);
     canvas.requestRenderAll();
     pushHistory();

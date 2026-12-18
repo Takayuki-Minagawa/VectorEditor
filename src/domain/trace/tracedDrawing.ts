@@ -5,6 +5,8 @@
  * one byte per pixel: 1 is foreground and 0 is background.
  */
 
+import { isRecord } from '../../utils/guards';
+
 export const TRACED_DRAWING_VERSION = 1 as const;
 export const MAX_TRACED_VERTICES = 250_000;
 export const MIN_TRACED_STROKE_WIDTH = 0.5;
@@ -261,10 +263,6 @@ function finiteOr(value: number, fallback: number): number {
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }
 
 function isFiniteNumber(value: unknown): value is number {

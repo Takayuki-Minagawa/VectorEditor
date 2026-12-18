@@ -7,6 +7,7 @@
  */
 
 import { pointsCoincide } from './sectionGeometryPredicates';
+import { isRecord } from '../utils/guards';
 
 export const SECTION_PROFILE_VERSION = 1 as const;
 
@@ -108,10 +109,6 @@ export class SectionValidationError extends Error {
     this.name = 'SectionValidationError';
     this.issues = issues;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }
 
 function isFinitePoint(value: unknown): value is SectionPoint {

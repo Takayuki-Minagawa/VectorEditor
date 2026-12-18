@@ -1,4 +1,11 @@
 import { create } from 'zustand';
+import {
+  safeGetItem,
+  safeGetJson,
+  safeRemoveItem,
+  safeSetItem,
+  safeSetJson,
+} from '../utils/safeStorage';
 
 const STORAGE_KEY = 'vectoreditor-layout-v1';
 const CURRENT_PROJECT_KEY = 'vectoreditor-current-project-v1';
@@ -9,36 +16,24 @@ interface StoredLayout {
 }
 
 function loadLayout(): StoredLayout {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<StoredLayout> | null;
-    return {
-      leftPanelOpen: parsed?.leftPanelOpen !== false,
-      rightPanelOpen: parsed?.rightPanelOpen !== false,
-    };
-  } catch {
-    return { leftPanelOpen: true, rightPanelOpen: true };
-  }
+  const parsed = safeGetJson<Partial<StoredLayout>>(STORAGE_KEY);
+  return {
+    leftPanelOpen: parsed?.leftPanelOpen !== false,
+    rightPanelOpen: parsed?.rightPanelOpen !== false,
+  };
 }
 
 function saveLayout(layout: StoredLayout): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
-  } catch {
-    // Layout persistence is optional when browser storage is unavailable.
-  }
+  safeSetJson(STORAGE_KEY, layout);
 }
 
 function loadCurrentProjectId(): string | null {
-  try { return localStorage.getItem(CURRENT_PROJECT_KEY); } catch { return null; }
+  return safeGetItem(CURRENT_PROJECT_KEY);
 }
 
 function saveCurrentProjectId(id: string | null): void {
-  try {
-    if (id) localStorage.setItem(CURRENT_PROJECT_KEY, id);
-    else localStorage.removeItem(CURRENT_PROJECT_KEY);
-  } catch {
-    // Project selection remains valid for this session when storage is denied.
-  }
+  if (id) safeSetItem(CURRENT_PROJECT_KEY, id);
+  else safeRemoveItem(CURRENT_PROJECT_KEY);
 }
 
 interface UiStore extends StoredLayout {

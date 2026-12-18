@@ -78,7 +78,6 @@ describe('editor history transactions', () => {
       historyIndex: -1,
       isRestoring: false,
       revision: 0,
-      _skipHistoryPush: false,
     });
     vi.restoreAllMocks();
   });
@@ -166,7 +165,6 @@ describe('editor history transactions', () => {
       history: [snapshotAt(0), snapshotAt(10)],
       historyIndex: 1,
       isRestoring: false,
-      _skipHistoryPush: false,
     });
     vi.spyOn(historyService, 'enqueue').mockResolvedValue({ status: 'skipped' });
 
@@ -249,7 +247,6 @@ describe('editor history transactions', () => {
       history: [],
       historyIndex: -1,
       isRestoring: false,
-      _skipHistoryPush: false,
     });
     const state = useEditorStore.getState();
     state.resetHistory();
@@ -300,7 +297,6 @@ describe('editor history transactions', () => {
       history: [snapshotAt(0), snapshotAt(10)],
       historyIndex: 1,
       isRestoring: false,
-      _skipHistoryPush: false,
     });
 
     const state = useEditorStore.getState();

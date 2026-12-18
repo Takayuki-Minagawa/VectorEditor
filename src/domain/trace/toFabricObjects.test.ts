@@ -65,7 +65,6 @@ afterEach(() => {
     isRestoring: false,
     revision: 0,
     selectedObjectIds: [],
-    _skipHistoryPush: false,
   });
   canvases.forEach((canvas) => canvas.dispose());
   canvases.clear();
@@ -385,7 +384,6 @@ describe('editor trace insertion', () => {
       history: [],
       historyIndex: -1,
       isRestoring: false,
-      _skipHistoryPush: false,
     });
     const state = useEditorStore.getState();
     state.resetHistory();

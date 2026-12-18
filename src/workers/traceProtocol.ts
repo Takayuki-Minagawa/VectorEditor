@@ -7,6 +7,7 @@ import {
   type TraceOptions,
   type TraceThresholdMethod,
 } from '../domain/trace/tracedDrawing';
+import { isRecord } from '../utils/guards';
 
 export { DEFAULT_TRACE_OPTIONS, isTraceOptions };
 export type { TraceMode, TraceOptions, TraceThresholdMethod };
@@ -96,10 +97,6 @@ const TRACE_ERROR_CODES = new Set<TraceErrorCode>([
   'INVALID_RESPONSE',
   'PROCESSING_FAILED',
 ]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
 
 function isJobId(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;

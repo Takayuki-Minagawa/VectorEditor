@@ -1,23 +1,16 @@
+import { safeGetItem, safeSetItem } from './safeStorage';
+
 export type Theme = 'light' | 'dark';
 
 const THEME_STORAGE_KEY = 'vectoreditor-theme';
 
 export function loadThemePreference(): Theme {
-  try {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === 'dark' || saved === 'light') return saved;
-  } catch {
-    // Ignore storage access failures.
-  }
-  return 'light';
+  const saved = safeGetItem(THEME_STORAGE_KEY);
+  return saved === 'dark' || saved === 'light' ? saved : 'light';
 }
 
 export function saveThemePreference(theme: Theme): void {
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
-  } catch {
-    // Ignore storage access failures.
-  }
+  safeSetItem(THEME_STORAGE_KEY, theme);
 }
 
 export function applyThemeToDom(theme: Theme): void {
