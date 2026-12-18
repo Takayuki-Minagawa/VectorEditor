@@ -55,4 +55,67 @@ describe('stretch helpers', () => {
     expect(rightEdgeCrossing.getScaledWidth()).toBeCloseTo(75, 5);
     canvas.dispose();
   });
+
+  it('stretches vertical edges, ignores disjoint/minimum-clamped rects, and moves centered non-rects', () => {
+    const canvas = new fabric.Canvas(undefined, { width: 400, height: 400 });
+    const topCrossing = new fabric.Rect({
+      left: 20,
+      top: 100,
+      width: 40,
+      height: 60,
+      strokeWidth: 0,
+      originX: 'left',
+      originY: 'top',
+    });
+    const bottomCrossing = new fabric.Rect({
+      left: 100,
+      top: 20,
+      width: 40,
+      height: 60,
+      strokeWidth: 0,
+      originX: 'left',
+      originY: 'top',
+    });
+    const rotatedRect = new fabric.Rect({
+      left: 200,
+      top: 50,
+      width: 40,
+      height: 40,
+      angle: 45,
+      strokeWidth: 0,
+      originX: 'center',
+      originY: 'center',
+    });
+    const outside = new fabric.Rect({
+      left: 320,
+      top: 320,
+      width: 20,
+      height: 20,
+      strokeWidth: 0,
+      originX: 'left',
+      originY: 'top',
+    });
+    canvas.add(topCrossing, bottomCrossing, rotatedRect, outside);
+
+    // Box crosses topCrossing top edge (100) and clamps if dy would shrink <= 1
+    applyStretchToCanvas(canvas, { left: 10, top: 10, width: 70, height: 110 }, 0, 100);
+    expect(topCrossing.top).toBe(100);
+    expect(topCrossing.getScaledHeight()).toBeCloseTo(60, 5);
+
+    applyStretchToCanvas(canvas, { left: 10, top: 10, width: 70, height: 110 }, 0, 20);
+    expect(topCrossing.top).toBe(120);
+    expect(topCrossing.getScaledHeight()).toBeCloseTo(40, 5);
+
+    // Box crosses bottomCrossing bottom edge (80)
+    applyStretchToCanvas(canvas, { left: 90, top: 60, width: 70, height: 50 }, 0, 15);
+    expect(bottomCrossing.top).toBe(20);
+    expect(bottomCrossing.getScaledHeight()).toBeCloseTo(75, 5);
+
+    // Box [160..215, 10..65] encloses rotatedRect top-left corner and center (200, 50) while leaving bottom-right outside
+    applyStretchToCanvas(canvas, { left: 160, top: 10, width: 55, height: 55 }, 10, -5);
+    expect(rotatedRect.left).toBe(210);
+    expect(rotatedRect.top).toBe(45);
+    expect(outside.left).toBe(320);
+    canvas.dispose();
+  });
 });

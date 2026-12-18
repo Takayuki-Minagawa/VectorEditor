@@ -28,6 +28,8 @@ describe('safeStorage', () => {
 
     localStorage.setItem('broken-json', '{not-json');
     expect(safeGetJson('broken-json')).toBeNull();
+    expect(safeSetJson('undef', undefined)).toBe(false);
+    expect(safeGetItem('undef')).toBeNull();
   });
 
   it('returns safe fallbacks when localStorage throws or is unavailable', () => {

@@ -44,4 +44,17 @@ describe('computeSmartGuideSnap', () => {
     expect(result.snapDy).toBe(4);
     expect(result.guides).toEqual([]);
   });
+
+  it('does not override an object-snapped axis with a stored guide', () => {
+    const result = computeSmartGuideSnap({
+      targetBound: { left: 102, top: 50, width: 20, height: 20 },
+      otherBounds: [{ left: 100, top: 200, width: 20, height: 20 }],
+      guides: [{ orientation: 'v', position: 105 }],
+      snapThreshold: 6,
+      snapToObjects: true,
+      snapToGuides: true,
+    });
+    expect(result.snapDx).toBe(-2);
+    expect(result.guides).toEqual([{ orientation: 'v', position: 100 }]);
+  });
 });

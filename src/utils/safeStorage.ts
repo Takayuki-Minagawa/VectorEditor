@@ -44,7 +44,9 @@ export function safeGetJson<T>(key: string): T | null {
 
 export function safeSetJson(key: string, value: unknown): boolean {
   try {
-    return safeSetItem(key, JSON.stringify(value));
+    const json = JSON.stringify(value);
+    if (typeof json !== 'string') return false;
+    return safeSetItem(key, json);
   } catch {
     return false;
   }

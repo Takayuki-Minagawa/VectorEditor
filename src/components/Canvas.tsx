@@ -778,7 +778,7 @@ export default function Canvas() {
       else if (event.key === 'Backspace') {
         session.nodes.pop();
         if (!session.nodes.length) cancelSession();
-        else setPreview(new fabric.Path(bezierPathData(session.nodes), { fill: 'transparent', stroke: '#1F4E79', strokeWidth: 2, selectable: false, evented: false }));
+        else setPreview(new fabric.Path(bezierPathData(session.nodes), { fill: 'transparent', ...PREVIEW_PATH_STYLE }));
       } else if (event.key === 'Escape') cancelSession();
       else return;
       event.preventDefault(); event.stopPropagation();
