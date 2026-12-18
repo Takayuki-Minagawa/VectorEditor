@@ -214,7 +214,7 @@ const en: Record<TranslationKeys, string> = {
   gradientAngle: 'Angle',
   shadow: 'Shadow',
   shadowEnabled: 'Drop shadow',
-  shadowColor: 'Color',
+  shadowColor: 'Shadow color',
   shadowBlur: 'Blur',
   shadowOffsetX: 'Offset X',
   shadowOffsetY: 'Offset Y',

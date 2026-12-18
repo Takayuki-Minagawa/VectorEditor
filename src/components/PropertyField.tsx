@@ -11,7 +11,7 @@ interface PropertyFieldProps {
 export function PropertyField({ label, children, className, labelFor }: PropertyFieldProps) {
   return (
     <div className={`prop-row${className ? ` ${className}` : ''}`}>
-      <label htmlFor={labelFor}>{label}</label>
+      {labelFor ? <label htmlFor={labelFor}>{label}</label> : <span className="prop-label-text">{label}</span>}
       {children}
     </div>
   );

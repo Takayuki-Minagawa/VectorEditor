@@ -53,7 +53,9 @@ export function toHexColor(color: unknown, fallback: string): string {
   const trimmed = color.trim();
   if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed.toLowerCase();
   try {
-    const hex = new fabric.Color(trimmed).toHex();
+    const parsed = new fabric.Color(trimmed);
+    if (parsed.isUnrecognised) return fallback;
+    const hex = parsed.toHex();
     if (/^[0-9a-f]{6}$/i.test(hex)) return `#${hex.toLowerCase()}`;
   } catch {
     // Fall back when a non-CSS color string is encountered.
@@ -177,22 +179,22 @@ function forEachFillTarget(
 }
 
 export function applyFillGradient(object: fabric.FabricObject, config: GradientConfig): void {
-  makeLayerStyleIndividual([object]);
   forEachFillTarget(object, (leaf) => {
+    makeLayerStyleIndividual([leaf]);
     leaf.set({ fill: createFabricGradient(config) });
   });
 }
 
 export function clearFillGradient(object: fabric.FabricObject, solidColor: string): void {
   const color = toHexColor(solidColor, '#D9EAF7');
-  makeLayerStyleIndividual([object]);
   forEachFillTarget(object, (leaf) => {
+    makeLayerStyleIndividual([leaf]);
     leaf.set({ fill: color });
   });
 }
 
 export function readShadowConfig(object: fabric.FabricObject): ShadowConfig {
-  const source = object instanceof fabric.ActiveSelection || object instanceof fabric.Group
+  const source = object instanceof fabric.ActiveSelection
     ? object.getObjects()[0] ?? object
     : object;
   const shadow = source.shadow;
@@ -207,17 +209,16 @@ export function readShadowConfig(object: fabric.FabricObject): ShadowConfig {
 }
 
 export function applyShadowConfig(object: fabric.FabricObject, config: ShadowConfig): void {
-  const nextShadow = config.enabled
-    ? new fabric.Shadow({
-      color: toHexColor(config.color, DEFAULT_SHADOW_CONFIG.color),
-      blur: clamp(config.blur, 0, 100, DEFAULT_SHADOW_CONFIG.blur),
-      offsetX: clamp(config.offsetX, -200, 200, DEFAULT_SHADOW_CONFIG.offsetX),
-      offsetY: clamp(config.offsetY, -200, 200, DEFAULT_SHADOW_CONFIG.offsetY),
-    })
-    : null;
-
   const targets = object instanceof fabric.ActiveSelection ? object.getObjects() : [object];
   for (const target of targets) {
+    const nextShadow = config.enabled
+      ? new fabric.Shadow({
+        color: toHexColor(config.color, DEFAULT_SHADOW_CONFIG.color),
+        blur: clamp(config.blur, 0, 100, DEFAULT_SHADOW_CONFIG.blur),
+        offsetX: clamp(config.offsetX, -200, 200, DEFAULT_SHADOW_CONFIG.offsetX),
+        offsetY: clamp(config.offsetY, -200, 200, DEFAULT_SHADOW_CONFIG.offsetY),
+      })
+      : null;
     target.set({ shadow: nextShadow });
     target.dirty = true;
     target.setCoords();

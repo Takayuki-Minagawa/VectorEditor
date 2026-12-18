@@ -476,7 +476,9 @@ export default function PropertyPanel() {
                   <option value="right">{t('textAlignRight')}</option>
                 </select>
               </div>
-              <ColorField label={t('textColor')} value={props.fill || '#333333'} onChange={(value) => updateProp('fill', value)} onBlur={commitChange} />
+              {fillMode === 'solid' && (
+                <ColorField label={t('textColor')} value={toHexColor(props.fill, '#333333')} onChange={(value) => updateProp('fill', value)} onBlur={commitChange} />
+              )}
               <NumberField label={t('lineHeight')} value={props.lineHeight} onChange={(value) => updateProp('lineHeight', value)} onBlur={commitChange} min={0.5} max={3} step={0.1} />
             </div>
           )}

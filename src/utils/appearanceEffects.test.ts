@@ -11,8 +11,10 @@ import {
   restoreNonSolidFills,
   snapshotNonSolidFills,
   supportsFillEffect,
+  toHexColor,
 } from './appearanceEffects';
-import { setFabricMetadataValues } from './fabricObjectMetadata';
+import { getFabricMetadata, setFabricMetadataValues } from './fabricObjectMetadata';
+import { assignCadLayer } from './cadLayers';
 
 describe('appearanceEffects', () => {
   it('converts angles to percentage coordinates and round-trips linear/radial gradients', () => {
@@ -117,5 +119,81 @@ describe('appearanceEffects', () => {
     restoreNonSolidFills([rect], saved);
 
     expect(rect.fill).toBe(grad);
+  });
+
+  it('rejects unrecognised CSS colors in toHexColor and filters Image/Dimension/Arrow/sectionProfile', () => {
+    expect(toHexColor('none', '#abcdef')).toBe('#abcdef');
+    expect(toHexColor('not-a-color', '#123456')).toBe('#123456');
+    expect(toHexColor('#fff', '#000000')).toBe('#ffffff');
+
+    const img = new fabric.Image(document.createElement('canvas'));
+    const dim = new fabric.Group([new fabric.Line([0, 0, 10, 0])]);
+    setFabricMetadataValues(dim, { objectKind: 'dimension' });
+    const arrow = new fabric.Group([new fabric.Line([0, 0, 10, 0])]);
+    setFabricMetadataValues(arrow, { objectKind: 'arrow' });
+    const section = new fabric.Path('M 0 0 L 10 0 L 10 10 Z');
+    setFabricMetadataValues(section, { objectKind: 'sectionProfile' });
+
+    expect(supportsFillEffect(img)).toBe(false);
+    expect(supportsFillEffect(dim)).toBe(false);
+    expect(supportsFillEffect(arrow)).toBe(false);
+    expect(supportsFillEffect(section)).toBe(true);
+  });
+
+  it('handles Group unified shadow and distinct Shadow instances on ActiveSelection', () => {
+    const group = new fabric.Group([
+      new fabric.Rect({ width: 20, height: 20 }),
+      new fabric.Circle({ radius: 10 }),
+    ]);
+    applyShadowConfig(group, {
+      enabled: true,
+      color: '#112233',
+      blur: 6,
+      offsetX: 2,
+      offsetY: 3,
+    });
+    expect(group.shadow).toBeInstanceOf(fabric.Shadow);
+    expect(group.getObjects()[0].shadow).toBeFalsy();
+    expect(readShadowConfig(group)).toEqual({
+      enabled: true,
+      color: '#112233',
+      blur: 6,
+      offsetX: 2,
+      offsetY: 3,
+    });
+
+    const a = new fabric.Rect({ width: 20, height: 20 });
+    const b = new fabric.Rect({ width: 30, height: 30 });
+    const selection = new fabric.ActiveSelection([a, b]);
+    applyShadowConfig(selection, {
+      enabled: true,
+      color: '#445566',
+      blur: 5,
+      offsetX: 1,
+      offsetY: 2,
+    });
+    expect(a.shadow).toBeInstanceOf(fabric.Shadow);
+    expect(b.shadow).toBeInstanceOf(fabric.Shadow);
+    expect(a.shadow).not.toBe(b.shadow);
+    expect((a.shadow as fabric.Shadow).id).not.toBe((b.shadow as fabric.Shadow).id);
+    expect(readShadowConfig(selection)).toMatchObject({ enabled: true, color: '#445566' });
+  });
+
+  it('only switches fillable ActiveSelection members to individual CAD layer styling', () => {
+    const rect = new fabric.Rect({ width: 20, height: 20 });
+    const line = new fabric.Line([0, 0, 20, 0]);
+    assignCadLayer([rect, line], 'layer-1', 'layer');
+    const selection = new fabric.ActiveSelection([rect, line]);
+
+    applyFillGradient(selection, {
+      type: 'linear',
+      startColor: '#ff0000',
+      endColor: '#00ff00',
+      angle: 0,
+    });
+
+    expect(rect.fill).toBeInstanceOf(fabric.Gradient);
+    expect(getFabricMetadata(rect).cadStyleMode).toBe('object');
+    expect(getFabricMetadata(line).cadStyleMode).toBe('layer');
   });
 });

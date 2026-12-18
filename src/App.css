@@ -322,7 +322,8 @@
   width: 0;
 }
 
-.prop-row label {
+.prop-row label,
+.prop-row .prop-label-text {
   width: 40px;
   min-width: 40px;
   font-size: 11px;

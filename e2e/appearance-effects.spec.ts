@@ -79,4 +79,5 @@ test('applies linear gradient and drop shadow, preserves gradient on stroke edit
   await page.getByRole('dialog').getByRole('button', { name: '出力', exact: true }).click();
   const svgText = await readFile((await (await svgDownload).path())!, 'utf8');
   expect(svgText).toContain('<linearGradient');
+  expect(svgText).toContain('<filter');
 });
