@@ -23,6 +23,7 @@ import {
   type ShapeBooleanOperation,
 } from '../utils/shapeBoolean';
 import { openSectionOperations } from '../utils/sectionUiEvents';
+import { openArrayCopyDialog, openGuideManagerDialog } from '../utils/productivityUiEvents';
 import { openTraceDialog } from '../utils/traceUiEvents';
 import { saveStartupRestorePreference, type StartupRestorePolicy } from '../utils/startupRestorePolicy';
 import Dialog from './Dialog';
@@ -119,6 +120,8 @@ export default function CommandPalette() {
       { id: 'copy', label: t('ctx_copy'), keywords: 'clipboard copy', shortcut: '⌘/Ctrl+C', disabled: !canvas || selectionCount === 0, perform: () => { if (canvas) copyActive(canvas, setClipboard); } },
       { id: 'paste', label: t('ctx_paste'), keywords: 'clipboard paste', shortcut: '⌘/Ctrl+V', disabled: !canvas || !clipboard, perform: () => { if (canvas) pasteClipboard(canvas, clipboard, setClipboard, pushHistory); } },
       { id: 'duplicate', label: t('duplicate'), keywords: 'clone duplicate', shortcut: '⌘/Ctrl+D', disabled: !canvas || selectionCount === 0, perform: () => { if (canvas) duplicateActive(canvas, pushHistory); } },
+      { id: 'array-copy', label: t('arrayCopy'), keywords: 'array pattern rectangular polar copy 配列 複写 複製', disabled: !canvas || isRestoring || selectionCount === 0, perform: openArrayCopyDialog },
+      { id: 'guide-manager', label: t('guideManager'), keywords: 'guide numeric ruler ガイド 数値', disabled: !canvas || isRestoring, perform: openGuideManagerDialog },
       { id: 'delete', label: t('delete'), keywords: 'remove delete', shortcut: 'Delete', disabled: !canvas || selectionCount === 0, perform: () => { if (canvas) deleteSelected(canvas, pushHistory); } },
       { id: 'toggle-tools', label: t('toggleToolsPanel'), keywords: 'panel sidebar tools', perform: toggleLeftPanel },
       { id: 'toggle-properties', label: t('togglePropertiesPanel'), keywords: 'panel sidebar properties layers', perform: toggleRightPanel },

@@ -3,7 +3,7 @@ import { useI18n } from '../i18n/useI18n';
 import type { TranslationKeys } from '../i18n/ja';
 import Dialog from './Dialog';
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 
 interface Section {
   titleKey: TranslationKeys;

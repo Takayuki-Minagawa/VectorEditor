@@ -26,6 +26,7 @@ import {
   type ShapeBooleanOperation,
 } from '../utils/shapeBoolean';
 import { openSectionOperations } from '../utils/sectionUiEvents';
+import { openArrayCopyDialog } from '../utils/productivityUiEvents';
 import { openTraceDialog } from '../utils/traceUiEvents';
 import { openImageCrop } from '../utils/imageCropUiEvents';
 import { currentImageCrop, imageSourceSize, resetImageCrop } from '../utils/imageCrop';
@@ -154,6 +155,7 @@ export default function ContextMenu() {
         <>
           <button className="context-item" onClick={handleCopy}>{t('ctx_copy')}</button>
           <button className="context-item" onClick={handleDuplicate}>{t('ctx_duplicate')}</button>
+          <button className="context-item" onClick={() => exec(openArrayCopyDialog)}>{t('arrayCopy')}</button>
           {traceSource && <button className="context-item" onClick={handleTrace}>{t('ctx_trace')}</button>}
           {cropSource && <button className="context-item" onClick={handleCrop}>{t('cropImage')}</button>}
           {isCropped && <button className="context-item" onClick={handleResetCrop}>{t('cropReset')}</button>}
