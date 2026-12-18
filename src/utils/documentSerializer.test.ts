@@ -3,6 +3,7 @@ import { defaultCadLayers } from '../domain/cadLayer';
 import { describe, expect, it, vi } from 'vitest';
 import type { SectionProfileData } from '../domain/section';
 import {
+  createDocumentData,
   DOCUMENT_VERSION,
   DocumentRestoreSupersededError,
   parseAutoSaveData,
@@ -513,5 +514,72 @@ describe('Fabric document metadata', () => {
       objectKind: 'sectionProfile',
       sectionProfileData: sectionProfile,
     });
+  });
+
+  it('round-trips linear/radial gradients and drop shadows through JSON save and restore', async () => {
+    const canvas = new fabric.Canvas(undefined, { width: 400, height: 300 });
+    const rect = new fabric.Rect({
+      left: 20,
+      top: 30,
+      width: 100,
+      height: 60,
+      fill: new fabric.Gradient({
+        type: 'linear',
+        gradientUnits: 'percentage',
+        coords: { x1: 0, y1: 0, x2: 1, y2: 1 },
+        colorStops: [
+          { offset: 0, color: '#ff0000' },
+          { offset: 1, color: '#0000ff' },
+        ],
+      }),
+      shadow: new fabric.Shadow({ color: '#112233', blur: 10, offsetX: 5, offsetY: 6 }),
+    });
+    const circle = new fabric.Circle({
+      left: 160,
+      top: 40,
+      radius: 30,
+      fill: new fabric.Gradient({
+        type: 'radial',
+        gradientUnits: 'percentage',
+        coords: { x1: 0.5, y1: 0.5, r1: 0, x2: 0.5, y2: 0.5, r2: 0.5 },
+        colorStops: [
+          { offset: 0, color: '#ffffff' },
+          { offset: 1, color: '#00aa00' },
+        ],
+      }),
+    });
+    canvas.add(rect, circle);
+
+    const doc = createDocumentData({
+      canvas,
+      canvasWidth: 400,
+      canvasHeight: 300,
+      backgroundColor: '#ffffff',
+      drawingMode: 'illustration',
+      cadUnit: 'mm',
+      scale: '1:1',
+      cadWidth: 400,
+      cadHeight: 300,
+    });
+    const parsed = parseDocumentData(JSON.stringify(doc));
+    const targetCanvas = new fabric.Canvas(undefined, { width: 400, height: 300 });
+    await restoreDocumentData(targetCanvas, parsed, {
+      setCanvasSize: vi.fn(),
+      setBackgroundColor: vi.fn(),
+      setDrawingMode: vi.fn(),
+      setCadUnit: vi.fn(),
+      setScale: vi.fn(),
+      setCadSize: vi.fn(),
+    });
+
+    const [restoredRect, restoredCircle] = targetCanvas.getObjects();
+    expect(restoredRect.fill).toBeInstanceOf(fabric.Gradient);
+    expect((restoredRect.fill as fabric.Gradient<'linear'>).type).toBe('linear');
+    expect(restoredRect.shadow).toBeInstanceOf(fabric.Shadow);
+    expect(restoredRect.shadow?.blur).toBe(10);
+    expect((restoredCircle.fill as fabric.Gradient<'radial'>).type).toBe('radial');
+
+    canvas.dispose();
+    targetCanvas.dispose();
   });
 });

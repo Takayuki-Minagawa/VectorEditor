@@ -233,4 +233,28 @@ describe('R12 ASCII DXF export', () => {
     expect(result.text).not.toMatch(/0\r\nPOLYLINE\r\n/);
     expect(result.unsupportedTypes).toEqual(['SectionProfile']);
   });
+
+  it('exports rectangles with gradient fills and drop shadows cleanly as R12 POLYLINEs', () => {
+    const rect = new fabric.Rect({
+      left: 10,
+      top: 20,
+      width: 50,
+      height: 30,
+      fill: new fabric.Gradient({
+        type: 'linear',
+        gradientUnits: 'percentage',
+        coords: { x1: 0, y1: 0.5, x2: 1, y2: 0.5 },
+        colorStops: [
+          { offset: 0, color: '#ff0000' },
+          { offset: 1, color: '#0000ff' },
+        ],
+      }),
+      shadow: new fabric.Shadow({ color: '#000000', blur: 6, offsetX: 3, offsetY: 3 }),
+    });
+
+    const result = exportObjectsToDxf([rect], 300, 200);
+
+    expect(result.text).toMatch(/0\r\nPOLYLINE\r\n/);
+    expect(result.unsupportedTypes).toEqual([]);
+  });
 });
