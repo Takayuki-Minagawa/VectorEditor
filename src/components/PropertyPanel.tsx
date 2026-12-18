@@ -19,6 +19,22 @@ import SectionPropertiesPanel from './SectionPropertiesPanel';
 import { openImageCrop } from '../utils/imageCropUiEvents';
 import { currentImageCrop, imageSourceSize, resetImageCrop } from '../utils/imageCrop';
 import { refreshNodeEditControls, setBezierNodeMode } from '../utils/nodeEditing';
+import {
+  applyFillGradient,
+  applyShadowConfig,
+  clearFillGradient,
+  DEFAULT_GRADIENT_CONFIG,
+  DEFAULT_SHADOW_CONFIG,
+  readGradientConfig,
+  readShadowConfig,
+  restoreNonSolidFills,
+  snapshotNonSolidFills,
+  supportsFillEffect,
+  toHexColor,
+  type FillMode,
+  type GradientConfig,
+  type ShadowConfig,
+} from '../utils/appearanceEffects';
 
 interface ObjProps {
   left: number; top: number; width: number; height: number; angle: number;
@@ -64,7 +80,12 @@ export default function PropertyPanel() {
   const [isText, setIsText] = useState(false);
   const [isRect, setIsRect] = useState(false);
   const [selectedObject, setSelectedObject] = useState<fabric.FabricObject | null>(null);
+  const [fillMode, setFillMode] = useState<FillMode>('solid');
+  const [gradient, setGradient] = useState<GradientConfig>(DEFAULT_GRADIENT_CONFIG);
+  const [shadow, setShadow] = useState<ShadowConfig>(DEFAULT_SHADOW_CONFIG);
   const presetId = useId();
+  const fillModeId = useId();
+  const shadowEnabledId = useId();
   const opacityId = useId();
   const fontId = useId();
   const textAlignId = useId();
@@ -72,11 +93,25 @@ export default function PropertyPanel() {
   const readProps = useCallback(() => {
     if (!canvas) return;
     const obj = canvas.getActiveObject();
-    if (!obj) { setProps(defaultProps); setSelectedObject(null); return; }
+    if (!obj) {
+      setProps(defaultProps);
+      setSelectedObject(null);
+      setFillMode('solid');
+      setGradient(DEFAULT_GRADIENT_CONFIG);
+      setShadow(DEFAULT_SHADOW_CONFIG);
+      return;
+    }
     setSelectedObject(obj);
     const displayWidth = obj.getScaledWidth();
     const displayHeight = obj.getScaledHeight();
     const appearance = captureEditorStyle(obj);
+    const activeGradient = readGradientConfig(obj);
+    setFillMode(activeGradient ? activeGradient.type : 'solid');
+    setGradient(activeGradient ?? {
+      ...DEFAULT_GRADIENT_CONFIG,
+      startColor: toHexColor(appearance.fill, DEFAULT_GRADIENT_CONFIG.startColor),
+    });
+    setShadow(readShadowConfig(obj));
     setIsText(obj instanceof fabric.Textbox || obj instanceof fabric.IText);
     setIsRect(obj instanceof fabric.Rect);
     setProps({
@@ -137,12 +172,15 @@ export default function PropertyPanel() {
       const dash = str.split(',').map((part) => Number(part.trim()));
       if (str.trim() !== '' && dash.some((part) => !Number.isFinite(part) || part < 0)) return;
       const targets = obj instanceof fabric.ActiveSelection ? obj.getObjects() : [obj];
+      const savedFills = snapshotNonSolidFills(targets);
       targets.forEach((target) => applyEditorStyle(target, {
         ...captureEditorStyle(target),
         strokeDashArray: str.trim() === '' ? undefined : dash,
       }));
+      restoreNonSolidFills(targets, savedFills);
     } else if (key === 'fill' || key === 'stroke' || key === 'strokeWidth' || key === 'opacity') {
       const targets = obj instanceof fabric.ActiveSelection ? obj.getObjects() : [obj];
+      const savedFills = key === 'fill' ? null : snapshotNonSolidFills(targets);
       targets.forEach((target) => {
         const style = captureEditorStyle(target);
         if (key === 'fill') style.fill = value as string;
@@ -151,6 +189,7 @@ export default function PropertyPanel() {
         if (key === 'opacity') style.opacity = value as number;
         applyEditorStyle(target, style);
       });
+      if (savedFills) restoreNonSolidFills(targets, savedFills);
     } else {
       obj.set({ [key]: value } as Partial<fabric.FabricObject>);
     }
@@ -184,6 +223,43 @@ export default function PropertyPanel() {
   };
 
   const commitChange = () => pushHistory();
+
+  const handleFillModeChange = (mode: FillMode) => {
+    if (!canvas) return;
+    const obj = canvas.getActiveObject();
+    if (!obj) return;
+    if (mode === 'solid') {
+      clearFillGradient(obj, props.fill || '#D9EAF7');
+    } else {
+      applyFillGradient(obj, { ...gradient, type: mode });
+    }
+    updateLinkedSemanticObjects(canvas);
+    canvas.requestRenderAll();
+    readProps();
+    pushHistory();
+  };
+
+  const updateGradient = (patch: Partial<GradientConfig>) => {
+    if (!canvas) return;
+    const obj = canvas.getActiveObject();
+    if (!obj) return;
+    const next: GradientConfig = { ...gradient, ...patch };
+    applyFillGradient(obj, next);
+    updateLinkedSemanticObjects(canvas);
+    canvas.requestRenderAll();
+    readProps();
+  };
+
+  const updateShadow = (next: ShadowConfig) => {
+    if (!canvas) return;
+    const obj = canvas.getActiveObject();
+    if (!obj) return;
+    applyShadowConfig(obj, next);
+    canvas.requestRenderAll();
+    readProps();
+  };
+
+  const canFillEffect = !!selectedObject && supportsFillEffect(selectedObject);
   const hasSelection = selectedObjectIds.length > 0;
 
   return (
@@ -284,8 +360,31 @@ export default function PropertyPanel() {
               <button className="toolbar-btn style-action" onClick={rememberStyle}>{t('rememberStyle')}</button>
               <button className="toolbar-btn style-action" onClick={() => applyStyle()}>{t('applyStyle')}</button>
             </div>
-            <ColorField label={t('fill')} value={props.fill || '#ffffff'} onChange={(value) => updateProp('fill', value)} onBlur={commitChange} />
-            <ColorField label={t('strokeColor')} value={props.stroke || '#000000'} onChange={(value) => updateProp('stroke', value)} onBlur={commitChange} />
+            {canFillEffect && (
+              <PropertyField label={t('fillType')} labelFor={fillModeId}>
+                <select
+                  id={fillModeId}
+                  value={fillMode}
+                  onChange={(e) => handleFillModeChange(e.target.value as FillMode)}
+                >
+                  <option value="solid">{t('fillSolid')}</option>
+                  <option value="linear">{t('fillLinearGradient')}</option>
+                  <option value="radial">{t('fillRadialGradient')}</option>
+                </select>
+              </PropertyField>
+            )}
+            {(!canFillEffect || fillMode === 'solid') ? (
+              <ColorField label={t('fill')} value={toHexColor(props.fill, '#ffffff')} onChange={(value) => updateProp('fill', value)} onBlur={commitChange} />
+            ) : (
+              <>
+                <ColorField label={t('gradientStart')} value={gradient.startColor} onChange={(value) => updateGradient({ startColor: value })} onBlur={commitChange} />
+                <ColorField label={t('gradientEnd')} value={gradient.endColor} onChange={(value) => updateGradient({ endColor: value })} onBlur={commitChange} />
+                {fillMode === 'linear' && (
+                  <NumberField label={t('gradientAngle')} value={gradient.angle} onChange={(value) => updateGradient({ angle: value })} onBlur={commitChange} min={0} max={360} step={15} />
+                )}
+              </>
+            )}
+            <ColorField label={t('strokeColor')} value={toHexColor(props.stroke, '#000000')} onChange={(value) => updateProp('stroke', value)} onBlur={commitChange} />
             <NumberField label={t('strokeWidth')} value={props.strokeWidth} onChange={(value) => updateProp('strokeWidth', value)} onBlur={commitChange} min={0} max={50} />
             <TextField
               key={props.strokeDashArray}
@@ -304,6 +403,28 @@ export default function PropertyPanel() {
             </PropertyField>
             {isRect && (
               <NumberField label={t('cornerRadius')} value={props.rx} onChange={(value) => { updateProp('rx', value); updateProp('ry', value); }} onBlur={commitChange} min={0} />
+            )}
+            <PropertyField label={t('shadow')}>
+              <label className="prop-checkbox-label" htmlFor={shadowEnabledId}>
+                <input
+                  id={shadowEnabledId}
+                  type="checkbox"
+                  checked={shadow.enabled}
+                  onChange={(e) => {
+                    updateShadow({ ...shadow, enabled: e.target.checked });
+                    commitChange();
+                  }}
+                />
+                <span>{t('shadowEnabled')}</span>
+              </label>
+            </PropertyField>
+            {shadow.enabled && (
+              <>
+                <ColorField label={t('shadowColor')} value={shadow.color} onChange={(value) => updateShadow({ ...shadow, color: value })} onBlur={commitChange} />
+                <NumberField label={t('shadowBlur')} value={shadow.blur} onChange={(value) => updateShadow({ ...shadow, blur: value })} onBlur={commitChange} min={0} max={100} />
+                <NumberField label={t('shadowOffsetX')} value={shadow.offsetX} onChange={(value) => updateShadow({ ...shadow, offsetX: value })} onBlur={commitChange} min={-200} max={200} />
+                <NumberField label={t('shadowOffsetY')} value={shadow.offsetY} onChange={(value) => updateShadow({ ...shadow, offsetY: value })} onBlur={commitChange} min={-200} max={200} />
+              </>
             )}
           </div>
 
@@ -355,7 +476,9 @@ export default function PropertyPanel() {
                   <option value="right">{t('textAlignRight')}</option>
                 </select>
               </div>
-              <ColorField label={t('textColor')} value={props.fill || '#333333'} onChange={(value) => updateProp('fill', value)} onBlur={commitChange} />
+              {fillMode === 'solid' && (
+                <ColorField label={t('textColor')} value={toHexColor(props.fill, '#333333')} onChange={(value) => updateProp('fill', value)} onBlur={commitChange} />
+              )}
               <NumberField label={t('lineHeight')} value={props.lineHeight} onChange={(value) => updateProp('lineHeight', value)} onBlur={commitChange} min={0.5} max={3} step={0.1} />
             </div>
           )}

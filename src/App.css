@@ -322,7 +322,8 @@
   width: 0;
 }
 
-.prop-row label {
+.prop-row label,
+.prop-row .prop-label-text {
   width: 40px;
   min-width: 40px;
   font-size: 11px;
@@ -371,6 +372,18 @@
 
 .prop-row-buttons {
   gap: 4px;
+}
+
+.prop-row label.prop-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  min-width: 0;
+  flex: 1;
+  font-size: 12px;
+  color: inherit;
+  cursor: pointer;
 }
 
 .prop-toggle {
