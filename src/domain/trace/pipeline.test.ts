@@ -5,23 +5,28 @@ import {
   MIN_TRACED_STROKE_WIDTH,
   type TraceOptions,
   type TracedShape,
-} from '../domain/trace/tracedDrawing';
-import type { ConnectedComponentsResult } from '../domain/trace/contour';
-import type { TraceProgressStage } from './traceProtocol';
+} from './tracedDrawing';
+import type { ConnectedComponentsResult } from './contour';
+import { componentIdAtPoint, groupContourCandidates } from './contourGrouping';
+import {
+  centerOutlinedPrimitiveGeometry,
+  estimateOutlinedStrokeWidth,
+} from './outlinedPrimitive';
 import {
   classifyTraceError,
-  centerOutlinedPrimitiveGeometry,
-  componentIdAtPoint,
   countDroppedCenterlineCandidates,
-  estimateOutlinedStrokeWidth,
   executeTracePipeline,
+  TracePipelineError,
+} from './pipeline';
+import type {
+  SimplifiedTraceContour,
+  TraceProgressStage,
+} from './pipelineTypes';
+import {
   fitCircleToImage,
   fitEllipseToImage,
   fitRectToImage,
-  groupContourCandidates,
-  TracePipelineError,
-  type SimplifiedTraceContour,
-} from './traceWorker';
+} from './shapeSanitize';
 
 function raster(
   width: number,
