@@ -527,6 +527,10 @@ export default function Canvas() {
       }
 
       if (activeTool === 'polygon' || activeTool === 'polyline') {
+        // The second press of the finishing double-click must not add a
+        // vertex: with the previous vertex as snap base it can resolve to a
+        // different point than the first press did.
+        if (sessionRef.current.kind === 'polyline' && (opt.e as MouseEvent).detail > 1) return;
         startPolyline(activeTool, pointer, resolved.anchor);
         return;
       }

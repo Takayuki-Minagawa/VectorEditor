@@ -103,7 +103,35 @@ test('snaps to perpendicular, tangent and nearest points and honours the OSNAP m
   await expect(page.locator('canvas.upper-canvas')).toBeVisible();
   await page.getByRole('button', { name: 'CAD', exact: true }).click();
   await page.getByRole('button', { name: /^OSNAP 7\/8$/ }).click();
-  const reloaded = page.getByRole('group');
-  await expect(reloaded.getByRole('checkbox').nth(7)).toBeChecked();
-  await expect(reloaded.getByRole('checkbox').nth(5)).not.toBeChecked();
+  const reloaded = page.getByRole('group', { name: 'CAD object snap kinds' });
+  await expect(reloaded.getByLabel('Nearest', { exact: true })).toBeChecked();
+  await expect(reloaded.getByLabel('Perpendicular', { exact: true })).not.toBeChecked();
+});
+
+test('a click without a drag and a finishing double-click add no stray geometry', async ({ page }) => {
+  await open(page);
+  const count = () => page.locator('.layer-label').count();
+  const before = await count();
+
+  // Pressing and releasing beside the base line must not create a stub line.
+  await page.locator('.tool-panel').getByRole('button', { name: 'Line', exact: true }).click();
+  const spot = await screenPoint(page, { x: 260, y: 294 });
+  await page.mouse.click(spot.x, spot.y);
+  expect(await count()).toBe(before);
+
+  // A polyline finished by a double-click beside the base line keeps exactly
+  // the vertices that were clicked.
+  await page.locator('.tool-panel').getByRole('button', { name: 'Polyline', exact: true }).click();
+  const first = await screenPoint(page, { x: 320, y: 150 });
+  const last = await screenPoint(page, { x: 326, y: 296 });
+  await page.mouse.click(first.x, first.y);
+  await page.mouse.dblclick(last.x, last.y);
+  await expect(page.locator('.layer-label')).toHaveCount(before + 1);
+  const vertices = await page.evaluate(async () => {
+    const modulePath = '/VectorEditor/src/store/useEditorStore.ts';
+    const { useEditorStore } = await import(modulePath) as typeof import('../src/store/useEditorStore');
+    const objects = useEditorStore.getState().canvas!.getObjects();
+    return (objects[objects.length - 1] as unknown as { points: unknown[] }).points.length;
+  });
+  expect(vertices).toBe(2);
 });

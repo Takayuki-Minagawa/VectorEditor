@@ -32,7 +32,8 @@ export const CAD_SNAP_KINDS: readonly CadSnapKind[] = [
 export interface CadSnapOptions {
   /**
    * Start of the segment being drawn. Perpendicular and tangent snaps are
-   * relative to it and are skipped while no base point exists.
+   * relative to it; they are skipped while no base point exists or while the
+   * pointer is still within the snap threshold of it.
    */
   basePoint?: { x: number; y: number } | null;
   /** Enabled snap kinds. Every kind is enabled when omitted. */
@@ -51,6 +52,13 @@ interface Segment {
   start: { x: number; y: number };
   end: { x: number; y: number };
   object: fabric.FabricObject;
+  /**
+   * False when the segment is only a bounding-box edge or a reference line
+   * (text, images, paths, groups, dimensions, connectors). Such segments
+   * still produce intersections but are not drawn geometry, so perpendicular
+   * and nearest snaps ignore them.
+   */
+  outline: boolean;
 }
 
 /** A full circle in document coordinates (uniformly scaled, unskewed). */
@@ -118,7 +126,7 @@ function lineGeometry(line: fabric.Line): ObjectSnapGeometry {
   addCandidate(candidates, line, start, 'endpoint', 'start');
   addCandidate(candidates, line, end, 'endpoint', 'end');
   addCandidate(candidates, line, midpoint(start, end), 'midpoint', 'midpoint');
-  return { candidates, segments: [{ start, end, object: line }] };
+  return { candidates, segments: [{ start, end, object: line, outline: true }] };
 }
 
 function polyGeometry(
@@ -140,7 +148,7 @@ function polyGeometry(
     const start = points[index];
     const end = points[(index + 1) % points.length];
     if (!start || !end) continue;
-    segments.push({ start, end, object: poly });
+    segments.push({ start, end, object: poly, outline: true });
     addCandidate(candidates, poly, midpoint(start, end), 'midpoint', 'midpoint', index);
   }
 
@@ -176,11 +184,13 @@ function boxGeometry(object: fabric.FabricObject): ObjectSnapGeometry {
   const edgeAnchors: ObjectAnchorKind[] = ['top', 'right', 'bottom', 'left'];
   const candidates: CadSnapCandidate[] = [];
   const segments: Segment[] = [];
+  // Only a rectangle's bounding box coincides with its drawn outline.
+  const outline = object instanceof fabric.Rect;
 
   corners.forEach((point, index) => {
     addCandidate(candidates, object, point, 'endpoint', cornerAnchors[index]);
     const next = corners[(index + 1) % corners.length];
-    segments.push({ start: point, end: next, object });
+    segments.push({ start: point, end: next, object, outline });
     addCandidate(candidates, object, midpoint(point, next), 'midpoint', edgeAnchors[index]);
   });
   addCandidate(candidates, object, object.getCenterPoint(), 'center', 'center');
@@ -199,7 +209,7 @@ function sectionProfileGeometry(object: fabric.FabricObject): ObjectSnapGeometry
       addCandidate(candidates, object, point, 'endpoint', 'vertex', vertexOffset + index);
       const end = points[(index + 1) % points.length];
       if (!end) return;
-      segments.push({ start: point, end, object });
+      segments.push({ start: point, end, object, outline: true });
       addCandidate(
         candidates,
         object,
@@ -293,7 +303,7 @@ export function getObjectSnapGeometry(object: fabric.FabricObject): ObjectSnapGe
     addCandidate(candidates, object, start, 'endpoint', 'start');
     addCandidate(candidates, object, end, 'endpoint', 'end');
     addCandidate(candidates, object, midpoint(start, end), 'midpoint', 'midpoint');
-    return { candidates, segments: [{ start, end, object }] };
+    return { candidates, segments: [{ start, end, object, outline: false }] };
   }
   if (metadata.objectKind === 'connector' && metadata.connectorData) {
     const { from, to } = metadata.connectorData;
@@ -301,7 +311,7 @@ export function getObjectSnapGeometry(object: fabric.FabricObject): ObjectSnapGe
     addCandidate(candidates, object, from, 'endpoint', 'start');
     addCandidate(candidates, object, to, 'endpoint', 'end');
     addCandidate(candidates, object, midpoint(from, to), 'midpoint', 'midpoint');
-    return { candidates, segments: [{ start: from, end: to, object }] };
+    return { candidates, segments: [{ start: from, end: to, object, outline: false }] };
   }
 
   if (object instanceof fabric.Circle || object instanceof fabric.Ellipse) {
@@ -438,30 +448,9 @@ export function findCadSnap(
     }
   }
 
-  const basePoint = options.basePoint
-    && Number.isFinite(options.basePoint.x)
-    && Number.isFinite(options.basePoint.y)
-    ? options.basePoint
-    : null;
-  if (basePoint && enabled('perpendicular')) {
-    for (const segment of allSegments) {
-      const foot = perpendicularFoot(segment, basePoint);
-      if (foot && inRange(foot)) candidates.push({ point: foot, kind: 'perpendicular' });
-    }
-    for (const circle of circles) {
-      for (const point of radialCirclePoints(circle, basePoint)) {
-        if (inRange(point)) candidates.push({ point, kind: 'perpendicular' });
-      }
-    }
-  }
-  if (basePoint && enabled('tangent')) {
-    for (const circle of circles) {
-      for (const point of tangentCirclePoints(circle, basePoint)) {
-        if (inRange(point)) candidates.push({ point, kind: 'tangent' });
-      }
-    }
-  }
-
+  // Exact snaps always win over the derived kinds below: a perpendicular
+  // foot next to an endpoint must not replace it, because only exact snaps
+  // carry the associative anchor that dimensions and connectors bind to.
   let best: CadSnapCandidate | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
   const consider = (candidate: CadSnapCandidate): void => {
@@ -480,11 +469,42 @@ export function findCadSnap(
     }
   };
   candidates.forEach(consider);
+  if (best) return best;
+
+  const outlineSegments = allSegments.filter((segment) => segment.outline);
+
+  // While the pointer is still at the base point (a click without a drag, or
+  // the second press of a double-click) there is no segment direction yet, so
+  // base-relative snaps would move the point the user just placed.
+  const basePoint = options.basePoint
+    && Number.isFinite(options.basePoint.x)
+    && Number.isFinite(options.basePoint.y)
+    && !inRange(options.basePoint)
+    ? options.basePoint
+    : null;
+  if (basePoint && enabled('perpendicular')) {
+    for (const segment of outlineSegments) {
+      const foot = perpendicularFoot(segment, basePoint);
+      if (foot) consider({ point: foot, kind: 'perpendicular' });
+    }
+    for (const circle of circles) {
+      for (const point of radialCirclePoints(circle, basePoint)) {
+        consider({ point, kind: 'perpendicular' });
+      }
+    }
+  }
+  if (basePoint && enabled('tangent')) {
+    for (const circle of circles) {
+      for (const point of tangentCirclePoints(circle, basePoint)) {
+        consider({ point, kind: 'tangent' });
+      }
+    }
+  }
   if (best || !enabled('nearest')) return best;
 
   // The nearest point always lies under the pointer, so it would shadow every
-  // exact snap. It is only a fallback when no other candidate is in range.
-  for (const segment of allSegments) {
+  // other snap. It is only a fallback when nothing else is in range.
+  for (const segment of outlineSegments) {
     const point = closestPointOnSegment(segment, pointer);
     if (point) consider({ point, kind: 'nearest' });
   }

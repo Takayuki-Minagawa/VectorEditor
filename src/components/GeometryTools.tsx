@@ -55,7 +55,6 @@ export default function GeometryTools() {
       const raw = canvas.getScenePoint(e);
       if (drawingMode === 'cad') {
         const candidate = findCadSnap(canvas.getObjects(), raw, 10 / canvas.getZoom(), {
-          basePoint: points[points.length - 1] ?? null,
           kinds: new Set(useUiStore.getState().osnapKinds),
         });
         if (candidate) return candidate.point;

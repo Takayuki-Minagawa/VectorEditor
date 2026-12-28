@@ -48,12 +48,11 @@ const IDLE_SESSION: DrawingSession = { kind: 'idle', preview: null };
 /**
  * The point a perpendicular or tangent object snap is measured from: the
  * start of the straight segment being drawn. Shapes dragged from a corner
- * (rectangles, ellipses, the stretch box) have no such segment.
+ * (rectangles, ellipses, the measure and stretch boxes) have no such segment.
  */
 export function sessionSnapBasePoint(
   session: DrawingSession,
 ): { x: number; y: number } | null {
-  if (session.kind === 'measuring') return session.start;
   if (session.kind === 'dragging') {
     return ORTHO_TOOLS.includes(session.tool) ? session.start : null;
   }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useI18n } from '../i18n/useI18n';
 import type { TranslationKeys } from '../i18n/ja';
 import { useUiStore } from '../store/useUiStore';
@@ -22,6 +22,7 @@ export default function OsnapMenu() {
   const toggleOsnapKind = useUiStore((s) => s.toggleOsnapKind);
   const resetOsnapKinds = useUiStore((s) => s.resetOsnapKinds);
   const [open, setOpen] = useState(false);
+  const [panelStyle, setPanelStyle] = useState<CSSProperties>({});
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
@@ -37,23 +38,49 @@ export default function OsnapMenu() {
       setOpen(false);
       buttonRef.current?.focus();
     };
+    const close = () => setOpen(false);
     document.addEventListener('pointerdown', handlePointerDown, true);
     document.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('resize', close);
     return () => {
       document.removeEventListener('pointerdown', handlePointerDown, true);
       document.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('resize', close);
     };
   }, [open]);
 
+  const toggleOpen = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    // The status bar becomes a scroll container on narrow screens, which
+    // would clip an absolutely positioned panel; anchor it to the viewport.
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (rect) {
+      setPanelStyle({
+        right: Math.max(4, window.innerWidth - rect.right),
+        bottom: window.innerHeight - rect.top + 6,
+      });
+    }
+    setOpen(true);
+  };
+
   return (
-    <div className="osnap-menu" ref={rootRef}>
+    <div
+      className="osnap-menu"
+      ref={rootRef}
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (next instanceof Node && !event.currentTarget.contains(next)) setOpen(false);
+      }}
+    >
       <button
         ref={buttonRef}
         type="button"
         className={`status-snap-btn ${osnapKinds.length > 0 ? 'active' : ''}`}
-        onClick={() => setOpen((value) => !value)}
+        onClick={toggleOpen}
         title={t('osnapSettings')}
-        aria-haspopup="true"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
       >
@@ -63,14 +90,18 @@ export default function OsnapMenu() {
         <div
           id={panelId}
           className="osnap-menu-panel"
+          style={panelStyle}
           role="group"
           aria-label={t('osnapSettings')}
         >
           <div className="osnap-menu-title">{t('osnapSettings')}</div>
-          {CAD_SNAP_KINDS.map((kind) => (
+          {CAD_SNAP_KINDS.map((kind, index) => (
             <label key={kind} className="osnap-menu-item">
               <input
                 type="checkbox"
+                // Focus moves into the panel so Escape reaches this menu
+                // before canvas-level key handlers.
+                autoFocus={index === 0}
                 checked={osnapKinds.includes(kind)}
                 onChange={() => toggleOsnapKind(kind)}
               />

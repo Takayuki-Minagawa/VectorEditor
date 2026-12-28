@@ -325,6 +325,49 @@ describe('CAD object snapping', () => {
       expect(findCadSnap([line, crossing], { x: 50.5, y: 0.5 }, 3, only('endpoint'))).toBeNull();
     });
 
+    it('prefers an exact snap in range over a closer perpendicular foot', () => {
+      const line = new fabric.Line([0, 0, 200, 0]);
+      setFabricMetadataValues(line, { id: 'line-3', objectKind: 'line' });
+      expect(findCadSnap([line], { x: 2, y: 3 }, 5, { basePoint: { x: 0.3, y: 100 } }))
+        .toMatchObject({ point: { x: 0, y: 0 }, kind: 'endpoint', anchor: 'start' });
+    });
+
+    it('ignores the base point while the pointer is still on it', () => {
+      const line = new fabric.Line([0, 0, 200, 0]);
+      const kinds = new Set<CadSnapKind>(['perpendicular', 'tangent']);
+      // A click without a drag: press and release at the same spot.
+      expect(findCadSnap([line], { x: 60, y: 6 }, 10, { basePoint: { x: 60, y: 6 }, kinds }))
+        .toBeNull();
+      // The second press of a double-click just after a perpendicular snap.
+      expect(findCadSnap([line], { x: 65, y: 4 }, 10, { basePoint: { x: 60, y: 0 }, kinds }))
+        .toBeNull();
+      expect(findCadSnap([line], { x: 65, y: 4 }, 10, { basePoint: { x: 60, y: 100 }, kinds }))
+        .toMatchObject({ point: { x: 60, y: 0 }, kind: 'perpendicular' });
+    });
+
+    it('does not treat bounding-box edges as outlines', () => {
+      const curve = new fabric.Path('M 0 0 C 50 100 150 100 200 0', { fill: '' });
+      const text = new fabric.Textbox('label', { left: 300, top: 300, width: 100 });
+      const kinds = new Set<CadSnapKind>(['perpendicular', 'nearest']);
+      expect(findCadSnap([curve], { x: 60, y: 73 }, 5, { kinds })).toBeNull();
+      expect(findCadSnap([curve], { x: 60, y: 73 }, 5, {
+        basePoint: { x: 57, y: 200 },
+        kinds,
+      })).toBeNull();
+      const edge = text.getCoords()[0];
+      expect(findCadSnap([text], { x: edge.x + 20, y: edge.y + 1 }, 5, { kinds })).toBeNull();
+
+      // A rectangle's box is its outline; its corners stay exact snaps.
+      const rect = new fabric.Rect({ left: 0, top: 0, width: 100, height: 40, strokeWidth: 0 });
+      const [topLeft, topRight] = rect.getCoords();
+      expect(findCadSnap(
+        [rect],
+        { x: topLeft.x + (topRight.x - topLeft.x) * 0.3, y: topLeft.y + 1 },
+        5,
+        { kinds },
+      )?.kind).toBe('nearest');
+    });
+
     it('keeps derived snaps non-associative', () => {
       const line = new fabric.Line([0, 0, 100, 0]);
       setFabricMetadataValues(line, { id: 'line-9', objectKind: 'line' });

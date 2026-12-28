@@ -53,11 +53,10 @@ describe('DrawingSession', () => {
 });
 
 describe('sessionSnapBasePoint', () => {
-  it('uses the segment start for straight-line tools and measuring', () => {
+  it('uses the segment start for straight-line tools', () => {
     const start = { x: 10, y: 20 };
     expect(sessionSnapBasePoint({ kind: 'dragging', tool: 'line', start, preview: null })).toBe(start);
     expect(sessionSnapBasePoint({ kind: 'dragging', tool: 'wall', start, preview: null })).toBe(start);
-    expect(sessionSnapBasePoint({ kind: 'measuring', start, preview: null })).toBe(start);
   });
 
   it('uses the last placed vertex of a polyline', () => {
@@ -71,6 +70,7 @@ describe('sessionSnapBasePoint', () => {
     const start = { x: 10, y: 20 };
     expect(sessionSnapBasePoint({ kind: 'dragging', tool: 'rect', start, preview: null })).toBeNull();
     expect(sessionSnapBasePoint({ kind: 'stretching', start, preview: null })).toBeNull();
+    expect(sessionSnapBasePoint({ kind: 'measuring', start, preview: null })).toBeNull();
     expect(sessionSnapBasePoint({ kind: 'idle', preview: null })).toBeNull();
   });
 });
