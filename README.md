@@ -257,7 +257,11 @@ src/
     projectRepository.ts   IndexedDB projects and snapshots
     symbolRepository.ts    IndexedDB symbol assets
   store/
-    useEditorStore.ts      Editor state and full-document history
+    useEditorStore.ts      Editor state composition (settings, tools, toasts)
+    editorStoreTypes.ts    Editor store state and action types
+    historyEngine.ts       Snapshot recording, transactions, and Undo/Redo restoration
+    pageSlice.ts           Illustration page actions
+    editorStoreEffects.ts  Store wiring: history listeners, theme, CAD layer presentation
     historyLimits.ts       History size estimate, equality, and trimming
     useUiStore.ts          Collapsible-panel, palette, OSNAP-kind and navigator state
     useShortcutStore.ts    Keyboard shortcut bindings
