@@ -68,7 +68,7 @@ async function runWorkerTrace(request: Extract<TraceWorkerRequest, { type: 'trac
 }
 
 // Window also exposes postMessage, so importScripts is used to distinguish the
-// actual Worker global when this module is imported by unit tests.
+// actual Worker global when this module is evaluated outside a Worker.
 if (typeof workerScope.importScripts === 'function') {
   workerScope.onmessage = (event) => {
     const request = event.data;

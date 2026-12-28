@@ -245,6 +245,7 @@ src/
     symbolRepository.ts    IndexedDB symbol assets
   store/
     useEditorStore.ts      Editor state and full-document history
+    historyLimits.ts       History size estimate, equality, and trimming
     useUiStore.ts          Collapsible-panel and palette state
   utils/
     sectionGeometry.ts     Fabric-to-section conversion and curve tessellation
@@ -257,7 +258,7 @@ src/
     cadSnapping.ts         CAD snap candidates
     stylePresets.ts        Typed editor styles and presets
   workers/
-    traceWorker.ts         Browser-local image-vectorization pipeline
+    traceWorker.ts         Thin Worker shell around the domain/trace pipeline
 e2e/                       Playwright scenarios
 ```
 

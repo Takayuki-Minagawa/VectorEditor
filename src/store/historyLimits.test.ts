@@ -91,13 +91,18 @@ describe('trimHistory', () => {
   });
 
   it('drops the oldest entries beyond the byte budget but keeps the latest', () => {
-    const big = (): SerializedCanvasData => objects(1, 'x'.repeat(MAX_HISTORY_BYTES / 4));
+    // Each payload is ~60% of the budget (two bytes per character), so any
+    // two entries exceed it and only the newest one can be kept.
+    const big = (): SerializedCanvasData =>
+      objects(1, 'x'.repeat(Math.ceil(MAX_HISTORY_BYTES * 0.3)));
     const history = [snapshot(big()), snapshot(big()), snapshot(big())];
     const latest = history[2];
     const result = trimHistory(history);
-    expect(result).toEqual([latest]);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toBe(latest);
 
-    const oversized = [snapshot(objects(1, 'x'.repeat(MAX_HISTORY_BYTES)))];
+    // A single entry is never dropped, even when it alone exceeds the budget.
+    const oversized = [snapshot(objects(1, 'x'.repeat(MAX_HISTORY_BYTES / 2 + 1)))];
     expect(trimHistory(oversized)).toHaveLength(1);
   });
 });
