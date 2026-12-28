@@ -1,6 +1,6 @@
 # Vector Illustration Editor
 
-Vector Illustration Editor v1.4.0 is a browser-based editor for diagrams, illustrations, floor plans, and other vector drawings. It combines an office-style illustration workflow with a real-scale CAD mode and keeps project data in the browser unless the user explicitly exports it.
+Vector Illustration Editor v1.5.0 is a browser-based editor for diagrams, illustrations, floor plans, and other vector drawings. It combines an office-style illustration workflow with a real-scale CAD mode and keeps project data in the browser unless the user explicitly exports it.
 
 **日本語:** 資料・マニュアル・教材向けの挿絵から、実寸ベースの建築図面まで作成できるブラウザ版ベクターエディタです。UI は日本語（初期設定）と英語に対応しています。
 
@@ -11,6 +11,14 @@ Vector Illustration Editor v1.4.0 is a browser-based editor for diagrams, illust
 - Import and export R12 `ARC` and 2D `POLYLINE` bulge segments. Nonuniform transforms are exported as warned polyline approximations.
 - Manage up to 50 illustration pages with independent sizes, backgrounds and objects. Export the complete document as a multi-page PDF.
 - JSON, projects, backups, auto-save and Undo/Redo retain pages in schema v4. Older v1–v3 documents open as one page.
+
+## Highlights in v1.5.0
+
+- CAD OSNAP gains quadrant, perpendicular, tangent and nearest-point snaps, with an `OSNAP` status-bar menu to choose the active kinds (stored per browser)
+- Customizable keyboard shortcuts: record, remove or reset bindings in the shortcut list; toolbar tooltips and the command palette show the live keys
+- Navigator (minimap) overlay for both modes: an overview with the visible region outlined; click or drag to move the view
+- A zoomed illustration page can now be scrolled to every edge, and zooming keeps the centre of the view in place
+- Trace pipeline moved to `domain/trace/` behind a thin Worker, history limits extracted, and production audit advisories in Fabric's jsdom chain resolved
 
 ## Highlights in v1.4.0
 
@@ -71,7 +79,8 @@ See [対応範囲・操作説明](DXF_対応範囲.md) for format limits, layer 
 - Space+drag or middle-button drag to pan; the mouse wheel zooms around the pointer
 - Configurable drawing bounds (default 10,000 × 8,000 mm) and fit-to-view support
 - Adaptive grid rendering limits line density at extreme zoom levels
-- OSNAP candidates include endpoints, midpoints, centres, and intersections, using a screen-consistent snap threshold
+- OSNAP candidates include endpoints, midpoints, centres, intersections, quadrants, perpendicular and tangent points (from the second point of a segment), and nearest points on outlines, using a screen-consistent snap threshold; the `OSNAP` status-bar menu selects the active kinds (nearest is off by default)
+- The Navigator overview (status bar) shows the whole drawing, including objects outside the drawing bounds; click or drag in it to pan
 - Associative dimensions store stable object/anchor references and refresh their value after referenced geometry changes
 - Connectors store stable endpoint references and follow moved objects; hold `Alt` while drawing to create an elbow route
 - Rulers and guide coordinates share the active canvas viewport, including pan, zoom, and resize changes
@@ -160,7 +169,8 @@ CAD PDF files are generated in millimetres with the requested physical paper siz
 - Shared `Dialog` and `IconButton` components provide accessible names, `role="dialog"`, `aria-modal`, labelled headings, focus trapping, Escape handling, and focus restoration
 - Form labels, pressed states, keyboard navigation, reduced-motion preferences, and responsive breakpoints are included
 - Toast notifications report save, load, import, export, auto-save, and storage outcomes without blocking the editor
-- Built-in shortcut reference and bilingual help manual
+- Built-in shortcut reference with customizable bindings (stored per browser; a key already used by another action is rejected) and a bilingual help manual
+- Navigator overview that can be toggled from the status bar, the command palette, or an assignable shortcut
 
 ## Getting started
 
@@ -224,6 +234,9 @@ src/
     ProjectManager.tsx     Named projects and version snapshots
     SymbolLibrary.tsx      Browser-local reusable assets
     CommandPalette.tsx     Ctrl/⌘+K action search
+    Navigator.tsx          Overview (minimap) with click/drag view movement
+    OsnapMenu.tsx          CAD object-snap kind menu
+    ShortcutHelp.tsx       Shortcut list and binding editor
     ToolPanel.tsx          Registry-driven drawing tools
     PropertyPanel.tsx      Typed property and style editing
     SectionPropertiesPanel.tsx  Section results and temporary overlays
@@ -246,7 +259,8 @@ src/
   store/
     useEditorStore.ts      Editor state and full-document history
     historyLimits.ts       History size estimate, equality, and trimming
-    useUiStore.ts          Collapsible-panel and palette state
+    useUiStore.ts          Collapsible-panel, palette, OSNAP-kind and navigator state
+    useShortcutStore.ts    Keyboard shortcut bindings
   utils/
     sectionGeometry.ts     Fabric-to-section conversion and curve tessellation
     sectionProfileTemplates.ts  Dimension-driven basic steel section profiles
@@ -255,7 +269,9 @@ src/
     documentSerializer.ts  Schema v3 validation, migration, restore
     historyService.ts      Serialized/abortable history restoration
     semanticObjects.ts     Linked dimensions and connectors
-    cadSnapping.ts         CAD snap candidates
+    cadSnapping.ts         CAD snap candidates and priorities
+    shortcuts.ts           Shortcut defaults, validation and persistence
+    navigatorGeometry.ts   Overview fitting, visible region and scroll/pan maths
     stylePresets.ts        Typed editor styles and presets
   workers/
     traceWorker.ts         Thin Worker shell around the domain/trace pipeline
@@ -270,6 +286,15 @@ The trace domain stages, intermediate-data validation, Fabric conversion, Worker
 - [追加機能.md](./追加機能.md) — feature implementation status and backlog (Japanese)
 
 ## Changelog
+
+### v1.5.0
+
+- Added quadrant, perpendicular, tangent and nearest CAD object snaps with a per-browser `OSNAP` kind menu and matching snap markers.
+- Added customizable keyboard shortcuts (up to two bindings per action, conflict detection, reserved clipboard/palette/navigation keys, reset to defaults).
+- Added the Navigator (minimap) overlay with click/drag panning in CAD mode and scrolling in illustration mode.
+- Fixed zoomed illustration pages whose top and left edges could not be scrolled into view; zooming now keeps the view centre.
+- Refactored the trace pipeline into `domain/trace/` and history limits into `store/historyLimits.ts`.
+- Resolved production `npm audit` advisories by pinning Fabric's transitive `jsdom`, `parse5` and `undici`.
 
 ### v1.4.0
 
