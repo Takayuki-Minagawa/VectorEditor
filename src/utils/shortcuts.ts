@@ -21,7 +21,8 @@ export type ShortcutCommandId =
   | 'toggleGrid'
   | 'toggleSnap'
   | 'toggleOrtho'
-  | 'toggleRulers';
+  | 'toggleRulers'
+  | 'toggleNavigator';
 
 export type ShortcutActionId = ShortcutCommandId | `tool:${ToolType}`;
 
@@ -44,6 +45,7 @@ const COMMAND_DEFAULTS: Record<ShortcutCommandId, string[]> = {
   toggleSnap: [],
   toggleOrtho: [],
   toggleRulers: [],
+  toggleNavigator: [],
 };
 
 export const SHORTCUT_COMMAND_IDS = Object.keys(COMMAND_DEFAULTS) as ShortcutCommandId[];

@@ -31,6 +31,7 @@ const COMMAND_LABEL_KEYS: Record<ShortcutCommandId, TranslationKeys> = {
   toggleSnap: 'toggleGridSnapCommand',
   toggleOrtho: 'ortho',
   toggleRulers: 'rulers',
+  toggleNavigator: 'navigator',
 };
 
 function actionLabelKey(action: ShortcutActionId): TranslationKeys {
@@ -41,7 +42,7 @@ function actionLabelKey(action: ShortcutActionId): TranslationKeys {
 const EDITABLE_SECTIONS: { categoryKey: TranslationKeys; actions: ShortcutActionId[] }[] = [
   { categoryKey: 'sc_basic', actions: ['undo', 'redo', 'duplicate', 'selectAll', 'delete'] },
   { categoryKey: 'sc_group', actions: ['group', 'ungroup'] },
-  { categoryKey: 'sc_view', actions: ['toggleGrid', 'toggleSnap', 'toggleOrtho', 'toggleRulers'] },
+  { categoryKey: 'sc_view', actions: ['toggleGrid', 'toggleSnap', 'toggleOrtho', 'toggleRulers', 'toggleNavigator'] },
   { categoryKey: 'sc_tool', actions: SHORTCUT_TOOL_ACTION_IDS },
 ];
 

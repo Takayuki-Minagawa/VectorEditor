@@ -1,8 +1,10 @@
 import { initializeObjectLayer } from '../utils/cadLayers';
-import { useEffect, useRef, useCallback, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useCallback, useState } from 'react';
 import * as fabric from 'fabric';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUiStore } from '../store/useUiStore';
+import Navigator from './Navigator';
+import { scrollOffsetAfterZoom } from '../utils/navigatorGeometry';
 import { useI18n } from '../i18n/useI18n';
 import { mmToUnit, unitToMm, formatReal } from '../types';
 import type { ToolType } from '../types';
@@ -82,6 +84,7 @@ export default function Canvas() {
   const [measureResult, setMeasureResult] = useState<MeasureResult | null>(null);
   // Wrapper element exposed as state so rulers receive it without reading a ref during render
   const [wrapperEl, setWrapperEl] = useState<HTMLDivElement | null>(null);
+  const navigatorOpen = useUiStore((s) => s.navigatorOpen);
   const setWrapperRef = useCallback((el: HTMLDivElement | null) => {
     wrapperRef.current = el;
     setWrapperEl(el);
@@ -903,7 +906,21 @@ export default function Canvas() {
 
   const isCadMode = drawingMode === 'cad';
 
+  // Zooming an illustration resizes the page inside the scrolling wrapper;
+  // keep the page point at the centre of the view where it was.
+  const previousZoom = useRef(zoom);
+  useLayoutEffect(() => {
+    const before = previousZoom.current;
+    previousZoom.current = zoom;
+    if (isCadMode || !wrapperEl || before === zoom) return;
+    wrapperEl.scrollTo(
+      scrollOffsetAfterZoom(wrapperEl.scrollLeft, wrapperEl.clientWidth, canvasWidth, before, zoom),
+      scrollOffsetAfterZoom(wrapperEl.scrollTop, wrapperEl.clientHeight, canvasHeight, before, zoom),
+    );
+  }, [canvasHeight, canvasWidth, isCadMode, wrapperEl, zoom]);
+
   return (
+    <div className="canvas-area">
     <div className={`canvas-wrapper ${isCadMode ? 'cad-mode' : ''}`} ref={setWrapperRef}>
       {showRulers && (
         <>
@@ -963,6 +980,15 @@ export default function Canvas() {
       {measureResult && (
         <MeasurePopup result={measureResult} onClose={() => setMeasureResult(null)} />
       )}
+    </div>
+    {navigatorOpen && (
+      <Navigator
+        canvas={storeCanvas}
+        wrapper={wrapperEl}
+        viewport={viewport}
+        onViewportChange={notifyViewportChange}
+      />
+    )}
     </div>
   );
 }

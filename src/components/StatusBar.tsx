@@ -4,6 +4,7 @@ import { useI18n } from '../i18n/useI18n';
 import { mmToUnit, formatReal } from '../types';
 import type { CadUnit } from '../types';
 import OsnapMenu from './OsnapMenu';
+import { useUiStore } from '../store/useUiStore';
 
 const SCALES = ['1:1', '1:10', '1:20', '1:50', '1:100', '1:200', '1:500'];
 const UNITS: CadUnit[] = ['mm', 'cm', 'm'];
@@ -79,6 +80,8 @@ export default function StatusBar() {
   const toggleOrtho = useEditorStore((s) => s.toggleOrtho);
   const cursorPos = useEditorStore((s) => s.cursorPos);
   const t = useI18n((s) => s.t);
+  const navigatorOpen = useUiStore((s) => s.navigatorOpen);
+  const toggleNavigator = useUiStore((s) => s.toggleNavigator);
 
   const objectCount = canvas ? canvas.getObjects().length : 0;
   const isCad = drawingMode === 'cad';
@@ -244,6 +247,14 @@ export default function StatusBar() {
           aria-pressed={showRulers}
         >
           {t('rulers')}
+        </button>
+        <button
+          className={`status-snap-btn ${navigatorOpen ? 'active' : ''}`}
+          onClick={toggleNavigator}
+          title={t('toggleNavigatorCommand')}
+          aria-pressed={navigatorOpen}
+        >
+          {t('navigator')}
         </button>
         <span className="status-separator">|</span>
         <button className="status-zoom-btn" onClick={() => { const idx = zoomLevels.findIndex((z) => z >= zoom); if (idx > 0) setZoom(zoomLevels[idx - 1]); }} aria-label={t('zoomOut')}>−</button>
