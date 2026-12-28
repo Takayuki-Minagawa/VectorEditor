@@ -155,3 +155,21 @@ export function clampRectToArea(rect: NavRect, width: number, height: number, mi
   const y = clampAxis(rect.top, rect.height, height);
   return { left: x.from, top: y.from, width: x.size, height: y.size };
 }
+
+/**
+ * Scroll offset (one axis) that keeps the same page point at the centre of a
+ * scrolling viewport when the page zoom changes. A page smaller than the
+ * viewport is centred in it, so its middle is the point that is kept.
+ */
+export function scrollOffsetAfterZoom(
+  scroll: number,
+  viewportSize: number,
+  pageSize: number,
+  previousZoom: number,
+  nextZoom: number,
+): number {
+  if (!(previousZoom > 0) || !(nextZoom > 0) || !(viewportSize > 0)) return scroll;
+  const margin = (zoom: number) => Math.max(0, (viewportSize - pageSize * zoom) / 2);
+  const centre = (scroll + viewportSize / 2 - margin(previousZoom)) / previousZoom;
+  return Math.max(0, centre * nextZoom + margin(nextZoom) - viewportSize / 2);
+}

@@ -84,9 +84,23 @@ test('the navigator scrolls a zoomed illustration page', async ({ page }) => {
   for (let step = 0; step < 4; step += 1) {
     await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
   }
+  // Zooming keeps the middle of the page in the middle of the view.
+  const centred = await page.evaluate(() => {
+    const wrapper = document.querySelector('.canvas-wrapper')!;
+    return {
+      x: wrapper.scrollLeft * 2 - (wrapper.scrollWidth - wrapper.clientWidth),
+      y: wrapper.scrollTop * 2 - (wrapper.scrollHeight - wrapper.clientHeight),
+      overflow: wrapper.scrollHeight - wrapper.clientHeight,
+    };
+  });
+  expect(centred.overflow).toBeGreaterThan(0);
+  expect(Math.abs(centred.x)).toBeLessThanOrEqual(2);
+  expect(Math.abs(centred.y)).toBeLessThanOrEqual(2);
+
   const box = (await map.boundingBox())!;
   await page.mouse.click(box.x + box.width - 12, box.y + box.height - 8);
-  await expect.poll(async () => (await viewState(page)).scrollTop).toBeGreaterThan(0);
+  await expect.poll(async () => (await viewState(page)).scrollTop)
+    .toBeGreaterThan((centred.overflow + centred.y) / 2);
   const bottomRight = await viewState(page);
   expect(bottomRight.scrollLeft).toBeGreaterThan(0);
   expect(bottomRight.transform[4]).toBe(0);

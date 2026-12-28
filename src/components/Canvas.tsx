@@ -1,9 +1,10 @@
 import { initializeObjectLayer } from '../utils/cadLayers';
-import { useEffect, useRef, useCallback, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useCallback, useState } from 'react';
 import * as fabric from 'fabric';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUiStore } from '../store/useUiStore';
 import Navigator from './Navigator';
+import { scrollOffsetAfterZoom } from '../utils/navigatorGeometry';
 import { useI18n } from '../i18n/useI18n';
 import { mmToUnit, unitToMm, formatReal } from '../types';
 import type { ToolType } from '../types';
@@ -904,6 +905,19 @@ export default function Canvas() {
   };
 
   const isCadMode = drawingMode === 'cad';
+
+  // Zooming an illustration resizes the page inside the scrolling wrapper;
+  // keep the page point at the centre of the view where it was.
+  const previousZoom = useRef(zoom);
+  useLayoutEffect(() => {
+    const before = previousZoom.current;
+    previousZoom.current = zoom;
+    if (isCadMode || !wrapperEl || before === zoom) return;
+    wrapperEl.scrollTo(
+      scrollOffsetAfterZoom(wrapperEl.scrollLeft, wrapperEl.clientWidth, canvasWidth, before, zoom),
+      scrollOffsetAfterZoom(wrapperEl.scrollTop, wrapperEl.clientHeight, canvasHeight, before, zoom),
+    );
+  }, [canvasHeight, canvasWidth, isCadMode, wrapperEl, zoom]);
 
   return (
     <div className="canvas-area">

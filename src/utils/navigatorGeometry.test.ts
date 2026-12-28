@@ -8,6 +8,7 @@ import {
   sceneRectToNavigator,
   sceneToNavigator,
   scrollDeltaToCenter,
+  scrollOffsetAfterZoom,
   visibleSceneRect,
 } from './navigatorGeometry';
 
@@ -131,5 +132,27 @@ describe('clampRectToArea', () => {
   it('keeps a minimum marker at the nearest edge for a rectangle outside the area', () => {
     expect(clampRectToArea({ left: 500, top: -90, width: 40, height: 30 }, 200, 140, 3))
       .toEqual({ left: 197, top: 0, width: 3, height: 3 });
+  });
+});
+
+describe('scrollOffsetAfterZoom', () => {
+  it('keeps the middle of a fitted page centred when zooming in', () => {
+    // 800px page in a 1000px viewport at 100% → 1600px page at 200%.
+    expect(scrollOffsetAfterZoom(0, 1000, 800, 1, 2)).toBe(300);
+  });
+
+  it('keeps the page point at the viewport centre between two scrolled zooms', () => {
+    // At 200% scroll 100 centres page point 300; at 400% that is 1200 - 500.
+    expect(scrollOffsetAfterZoom(100, 1000, 800, 2, 4)).toBe(700);
+    expect(scrollOffsetAfterZoom(700, 1000, 800, 4, 2)).toBe(100);
+  });
+
+  it('returns to no scroll when the page fits again', () => {
+    expect(scrollOffsetAfterZoom(300, 1000, 800, 2, 1)).toBe(0);
+  });
+
+  it('leaves the offset alone for unusable input', () => {
+    expect(scrollOffsetAfterZoom(40, 0, 800, 1, 2)).toBe(40);
+    expect(scrollOffsetAfterZoom(40, 1000, 800, 0, 2)).toBe(40);
   });
 });
