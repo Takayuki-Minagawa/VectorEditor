@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import * as fabric from 'fabric';
 import { useEditorStore } from '../store/useEditorStore';
+import { useShortcutStore } from '../store/useShortcutStore';
 import {
   deleteSelected,
   duplicateActive,
@@ -9,6 +10,7 @@ import {
   selectAll,
   ungroupActive,
 } from '../utils/canvasCommands';
+import { bindingFromEvent, shortcutActionTool } from '../utils/shortcuts';
 
 export function useKeyboardShortcuts() {
   useEffect(() => {
@@ -49,59 +51,57 @@ export function useKeyboardShortcuts() {
         return;
       }
 
-      // Undo: Ctrl+Z
-      if (isMeta && !e.shiftKey && key === 'z') {
-        e.preventDefault();
-        // Store-level Undo cancels an open gesture to its baseline. Reset the
-        // local flag too so a still-held arrow key starts a fresh transaction.
-        arrowTransactionActive = false;
-        undo();
-        return;
-      }
-
-      // Redo: Ctrl+Shift+Z or Ctrl+Y
-      if ((isMeta && e.shiftKey && key === 'z') || (isMeta && key === 'y')) {
-        e.preventDefault();
-        arrowTransactionActive = false;
-        redo();
-        return;
-      }
-
-      // Select all: Ctrl+A
-      if (isMeta && key === 'a') {
-        e.preventDefault();
-        selectAll(canvas);
-        return;
-      }
-
       // Native copy/paste events arbitrate editor selections and external images.
       if (isMeta && (key === 'c' || key === 'v')) return;
 
-      // Duplicate: Ctrl+D
-      if (isMeta && key === 'd') {
+      const binding = bindingFromEvent(e);
+      const action = binding ? useShortcutStore.getState().lookup.get(binding) : undefined;
+      if (action) {
         e.preventDefault();
-        duplicateActive(canvas, pushHistory);
-        return;
-      }
-
-      // Group: Ctrl+G
-      if (isMeta && !e.shiftKey && key === 'g') {
-        e.preventDefault();
-        groupSelection(canvas, pushHistory);
-        return;
-      }
-
-      // Ungroup: Ctrl+Shift+G
-      if (isMeta && e.shiftKey && key === 'g') {
-        e.preventDefault();
-        ungroupActive(canvas, pushHistory);
-        return;
-      }
-
-      // Delete
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        e.preventDefault();
-        deleteSelected(canvas, pushHistory);
+        const tool = shortcutActionTool(action);
+        if (tool) {
+          setActiveTool(tool);
+          return;
+        }
+        switch (action) {
+          case 'undo':
+            // Store-level Undo cancels an open gesture to its baseline. Reset the
+            // local flag too so a still-held arrow key starts a fresh transaction.
+            arrowTransactionActive = false;
+            undo();
+            break;
+          case 'redo':
+            arrowTransactionActive = false;
+            redo();
+            break;
+          case 'selectAll':
+            selectAll(canvas);
+            break;
+          case 'duplicate':
+            duplicateActive(canvas, pushHistory);
+            break;
+          case 'group':
+            groupSelection(canvas, pushHistory);
+            break;
+          case 'ungroup':
+            ungroupActive(canvas, pushHistory);
+            break;
+          case 'delete':
+            deleteSelected(canvas, pushHistory);
+            break;
+          case 'toggleGrid':
+            useEditorStore.getState().toggleGrid();
+            break;
+          case 'toggleSnap':
+            useEditorStore.getState().toggleSnap();
+            break;
+          case 'toggleOrtho':
+            useEditorStore.getState().toggleOrtho();
+            break;
+          case 'toggleRulers':
+            useEditorStore.getState().toggleRulers();
+            break;
+        }
         return;
       }
 
@@ -136,12 +136,6 @@ export function useKeyboardShortcuts() {
       if (e.key === 'Escape') {
         canvas.discardActiveObject();
         canvas.requestRenderAll();
-        setActiveTool('select');
-        return;
-      }
-
-      // V for select tool
-      if (key === 'v' && !isMeta) {
         setActiveTool('select');
         return;
       }

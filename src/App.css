@@ -718,6 +718,77 @@
   color: #555;
 }
 
+.shortcut-hint {
+  margin: 0 0 6px;
+  font-size: 11px;
+  color: #777;
+}
+
+.shortcut-error {
+  min-height: 16px;
+  margin-bottom: 6px;
+  font-size: 11px;
+  color: #c62828;
+}
+
+.shortcut-bindings {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.shortcut-binding {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.shortcut-key-btn {
+  min-width: 28px;
+  cursor: pointer;
+  color: inherit;
+}
+
+.shortcut-key-btn:hover,
+.shortcut-key-btn:focus-visible {
+  border-color: #93c5fd;
+}
+
+.shortcut-key-btn.empty {
+  border-style: dashed;
+  color: #999;
+}
+
+.shortcut-key-btn.capturing {
+  background: #dbeafe;
+  border-color: #3b82f6;
+  color: #1d4ed8;
+}
+
+.shortcut-clear-btn {
+  border: none;
+  background: transparent;
+  color: #999;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  padding: 2px 3px;
+}
+
+.shortcut-clear-btn:hover {
+  color: #c62828;
+}
+
+[data-theme='dark'] .shortcut-key-btn.capturing {
+  background: #1e3a5f;
+  color: #bfdbfe;
+}
+
+[data-theme='dark'] .shortcut-error {
+  color: #ef9a9a;
+}
+
 /* ===== Help Manual Dialog ===== */
 .help-dialog {
   background: #fff;
