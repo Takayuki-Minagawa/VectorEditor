@@ -93,10 +93,12 @@ const RESERVED_KEYS: ReadonlySet<string> = new Set([
   'Escape', 'Tab', 'Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
 ]);
 
-/** Clipboard and command-palette chords handled outside the shortcut table. */
-const RESERVED_BINDINGS: ReadonlySet<string> = new Set([
-  'Mod+c', 'Mod+v', 'Mod+x', 'Mod+k',
-]);
+/**
+ * Clipboard and command-palette chords are handled outside the shortcut
+ * table. Their handlers ignore Shift and Alt, so every modifier variant of
+ * Mod plus these keys is reserved as well.
+ */
+const RESERVED_MOD_KEYS: ReadonlySet<string> = new Set(['c', 'v', 'x', 'k']);
 
 export interface ShortcutKeyEvent {
   key: string;
@@ -107,7 +109,10 @@ export interface ShortcutKeyEvent {
 }
 
 function normalizeKey(key: string): string {
-  return key.length === 1 ? key.toLocaleLowerCase() : key;
+  // Locale-independent: `toLocaleLowerCase` maps I to dotless ı in Turkish.
+  if (key.length !== 1) return key;
+  const lower = key.toLowerCase();
+  return lower.length === 1 ? lower : key;
 }
 
 /** The canonical binding for a key event, or null for modifier-only presses. */
@@ -153,7 +158,8 @@ export type BindingRejection = 'invalid' | 'reserved';
 export function bindingRejection(binding: string): BindingRejection | null {
   const parsed = parseBinding(binding);
   if (!parsed || NON_BINDABLE_KEYS.has(parsed.key)) return 'invalid';
-  if (RESERVED_KEYS.has(parsed.key) || RESERVED_BINDINGS.has(binding)) return 'reserved';
+  if (RESERVED_KEYS.has(parsed.key)) return 'reserved';
+  if (parsed.mod && RESERVED_MOD_KEYS.has(parsed.key)) return 'reserved';
   return null;
 }
 
@@ -162,6 +168,20 @@ const KEY_LABELS: Record<string, string> = {
   Backspace: '⌫',
   Delete: 'Delete',
 };
+
+export function isMacPlatform(): boolean {
+  return typeof navigator !== 'undefined' && navigator.platform.toUpperCase().includes('MAC');
+}
+
+/** The action's primary binding for tooltips and menus, or '' when unassigned. */
+export function shortcutHint(
+  bindings: ShortcutBindings,
+  action: ShortcutActionId,
+  isMac = isMacPlatform(),
+): string {
+  const [first] = bindings[action];
+  return first ? formatBinding(first, isMac) : '';
+}
 
 export function formatBinding(binding: string, isMac: boolean): string {
   const parsed = parseBinding(binding);

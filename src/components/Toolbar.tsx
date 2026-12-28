@@ -3,6 +3,8 @@ import * as fabric from 'fabric';
 import { captureCurrentEditorSnapshot, restoreActionsFromStore, selectCanvasStateInput, useEditorStore } from '../store/useEditorStore';
 import { useWindowEvent } from '../hooks/useWindowEvent';
 import { useUiStore } from '../store/useUiStore';
+import { useShortcutStore } from '../store/useShortcutStore';
+import { shortcutHint, type ShortcutActionId } from '../utils/shortcuts';
 import { useI18n } from '../i18n/useI18n';
 import { importDrawingFile } from '../services/importService';
 import {
@@ -52,6 +54,11 @@ export default function Toolbar() {
   const toggleGrid = useEditorStore((s) => s.toggleGrid);
   const showToast = useEditorStore((s) => s.showToast);
   const t = useI18n((s) => s.t);
+  const shortcutBindings = useShortcutStore((s) => s.bindings);
+  const withShortcut = (label: string, action: ShortcutActionId): string => {
+    const hint = shortcutHint(shortcutBindings, action);
+    return hint ? `${label} (${hint})` : label;
+  };
 
   const drawingMode = useEditorStore((s) => s.drawingMode);
 
@@ -255,11 +262,11 @@ export default function Toolbar() {
 
       <div className="toolbar-group">
         <span className="toolbar-group-label">{t('edit')}</span>
-        <button className="toolbar-btn" onClick={undo} disabled={isRestoring || historyIndex <= 0} title={t('tip_undo')}>{t('undo')}</button>
-        <button className="toolbar-btn" onClick={redo} disabled={isRestoring || historyIndex >= historyLength - 1} title={t('tip_redo')}>{t('redo')}</button>
-        <button className="toolbar-btn" onClick={handleDuplicate} title={t('tip_duplicate')}>{t('duplicate')}</button>
-        <button className="toolbar-btn" onClick={handleDeleteSelected} title={t('tip_delete')}>{t('delete')}</button>
-        <button className="toolbar-btn" onClick={handleSelectAll} title={t('tip_selectAll')}>{t('selectAll')}</button>
+        <button className="toolbar-btn" onClick={undo} disabled={isRestoring || historyIndex <= 0} title={withShortcut(t('tip_undo'), 'undo')}>{t('undo')}</button>
+        <button className="toolbar-btn" onClick={redo} disabled={isRestoring || historyIndex >= historyLength - 1} title={withShortcut(t('tip_redo'), 'redo')}>{t('redo')}</button>
+        <button className="toolbar-btn" onClick={handleDuplicate} title={withShortcut(t('tip_duplicate'), 'duplicate')}>{t('duplicate')}</button>
+        <button className="toolbar-btn" onClick={handleDeleteSelected} title={withShortcut(t('tip_delete'), 'delete')}>{t('delete')}</button>
+        <button className="toolbar-btn" onClick={handleSelectAll} title={withShortcut(t('tip_selectAll'), 'selectAll')}>{t('selectAll')}</button>
         <button className="toolbar-btn" onClick={() => setShowNumericMove(true)} title={t('tip_numericMove')}>{t('numericMove')}</button>
         <button className="toolbar-btn" onClick={() => setShowArrayCopy(true)} disabled={!canvas || isRestoring || selectedObjectIds.length === 0}>{t('arrayCopy')}</button>
       </div>

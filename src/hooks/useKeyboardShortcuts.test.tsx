@@ -81,6 +81,18 @@ describe('useKeyboardShortcuts', () => {
     expect(undo).toHaveBeenCalledTimes(1);
   });
 
+  it('repeats history steps but not toggles while a key is held', () => {
+    renderHook(() => useKeyboardShortcuts());
+    useShortcutStore.getState().assign('toggleOrtho', 0, 'F8');
+    press('F8');
+    expect(press('F8', { repeat: true }).defaultPrevented).toBe(true);
+    press('F8', { repeat: true });
+    expect(useEditorStore.getState().orthoMode).toBe(true);
+    press('z', { ctrlKey: true });
+    press('z', { ctrlKey: true, repeat: true });
+    expect(undo).toHaveBeenCalledTimes(2);
+  });
+
   it('ignores keys typed into inputs and while a modal dialog is open', () => {
     renderHook(() => useKeyboardShortcuts());
     const input = document.createElement('input');

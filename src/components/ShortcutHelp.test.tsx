@@ -61,6 +61,35 @@ describe('ShortcutHelp', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('keeps focus inside the dialog after re-recording or removing a binding', async () => {
+    const { user, dialog } = await openDialog();
+    const change = within(dialog).getByRole('button', { name: /^Change shortcut .*Z for Undo$/ });
+    await user.click(change);
+    fireEvent.keyDown(change, { key: 'F2' });
+    expect(useShortcutStore.getState().bindings.undo).toEqual(['F2']);
+    const rerecorded = within(dialog).getByRole('button', { name: 'Change shortcut F2 for Undo' });
+    expect(rerecorded).toHaveFocus();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Remove shortcut F2 from Undo' }));
+    expect(useShortcutStore.getState().bindings.undo).toEqual([]);
+    expect(within(dialog).getByRole('button', { name: 'Add a shortcut for Undo' })).toHaveFocus();
+
+    // Focus never fell to <body>, so Escape still closes the dialog.
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('ignores held keys and explains unusable ones', async () => {
+    const { user, dialog } = await openDialog();
+    const add = within(dialog).getByRole('button', { name: 'Add a shortcut for Line' });
+    await user.click(add);
+    fireEvent.keyDown(add, { key: 'Enter', repeat: true });
+    expect(within(dialog).getByRole('alert')).toBeEmptyDOMElement();
+    fireEvent.keyDown(add, { key: 'c', ctrlKey: true, shiftKey: true });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('reserved');
+    expect(add).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('removes a binding and resets everything to defaults', async () => {
     const { user, dialog } = await openDialog();
     await user.click(within(dialog).getByRole('button', { name: /^Remove shortcut .*Z from Undo$/ }));

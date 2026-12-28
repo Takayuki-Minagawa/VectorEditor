@@ -58,6 +58,9 @@ export function useKeyboardShortcuts() {
       const action = binding ? useShortcutStore.getState().lookup.get(binding) : undefined;
       if (action) {
         e.preventDefault();
+        // Only history stepping repeats while the key is held; a held toggle
+        // or tool key must not flip back and forth.
+        if (e.repeat && action !== 'undo' && action !== 'redo') return;
         const tool = shortcutActionTool(action);
         if (tool) {
           setActiveTool(tool);

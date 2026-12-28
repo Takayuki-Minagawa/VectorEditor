@@ -177,11 +177,11 @@ const ja = {
   // Toolbar tooltips
   tip_save: 'JSON保存',
   tip_load: 'JSON読込',
-  tip_undo: '元に戻す (Ctrl+Z)',
-  tip_redo: 'やり直し (Ctrl+Y)',
-  tip_duplicate: '複製 (Ctrl+D)',
-  tip_delete: '削除 (Delete)',
-  tip_selectAll: '全選択 (Ctrl+A)',
+  tip_undo: '元に戻す',
+  tip_redo: 'やり直し',
+  tip_duplicate: '複製',
+  tip_delete: '削除',
+  tip_selectAll: '全選択',
   tip_toFront: '最前面',
   tip_forward: '一つ前へ',
   tip_backward: '一つ後ろへ',
@@ -315,6 +315,8 @@ const ja = {
   shortcutRemove: '{action} のショートカット {keys} を解除',
   shortcutConflict: '{keys} は「{action}」で使用中です。先にそちらを解除してください。',
   shortcutReserved: '{keys} は固定の操作に使われるため割り当てできません。',
+  shortcutInvalid: '{keys} はショートカットに使用できないキーです。',
+  sc_reservedCut: '予約済み（切り取り）',
   shortcutResetAll: 'すべて初期設定に戻す',
 
   // Help manual

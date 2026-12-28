@@ -11,6 +11,7 @@ import {
   loadShortcutBindings,
   resolveShortcutBindings,
   saveShortcutBindings,
+  shortcutHint,
   shortcutActionTool,
   shortcutOverrides,
   type ShortcutKeyEvent,
@@ -46,7 +47,11 @@ describe('bindingRejection', () => {
   });
 
   it('rejects reserved keys and chords', () => {
-    for (const binding of ['Escape', 'Tab', 'Enter', ' ', 'Shift+ArrowUp', 'Mod+c', 'Mod+v', 'Mod+x', 'Mod+k']) {
+    for (const binding of [
+      'Escape', 'Tab', 'Enter', ' ', 'Shift+ArrowUp', 'Mod+c', 'Mod+v', 'Mod+x', 'Mod+k',
+      // The clipboard and palette handlers ignore Shift/Alt, so variants are reserved too.
+      'Mod+Shift+c', 'Mod+Alt+v', 'Mod+Shift+Alt+x', 'Mod+Shift+k',
+    ]) {
       expect(bindingRejection(binding)).toBe('reserved');
     }
   });
@@ -55,6 +60,24 @@ describe('bindingRejection', () => {
     for (const binding of ['', 'Mod+', 'Shift', 'Mod+Z', 'Alt+Mod+z', 'Mod+two words', 'x'.repeat(30)]) {
       expect(bindingRejection(binding)).toBe('invalid');
     }
+  });
+});
+
+describe('key normalisation', () => {
+  it('is locale independent and keeps keys without a one-character lower case', () => {
+    expect(bindingFromEvent(keyEvent('I'))).toBe('i');
+    expect(bindingFromEvent(keyEvent('İ'))).toBe('İ');
+    expect(bindingRejection('c')).toBeNull();
+    expect(bindingRejection('Shift+c')).toBeNull();
+  });
+});
+
+describe('shortcutHint', () => {
+  it('formats the primary binding or returns an empty string', () => {
+    const bindings = defaultShortcutBindings();
+    expect(shortcutHint(bindings, 'redo', false)).toBe('Ctrl+Shift+Z');
+    expect(shortcutHint(bindings, 'undo', true)).toBe('⌘+Z');
+    expect(shortcutHint(bindings, 'tool:line', false)).toBe('');
   });
 });
 

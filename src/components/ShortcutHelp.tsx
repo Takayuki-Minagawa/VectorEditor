@@ -9,13 +9,14 @@ import {
   SHORTCUT_TOOL_ACTION_IDS,
   bindingFromEvent,
   formatBinding,
+  isMacPlatform,
   shortcutActionTool,
   type ShortcutActionId,
   type ShortcutCommandId,
 } from '../utils/shortcuts';
 import Dialog from './Dialog';
 
-const isMac = typeof navigator !== 'undefined' && navigator.platform.toUpperCase().indexOf('MAC') >= 0;
+const isMac = isMacPlatform();
 const mod = isMac ? '\u2318' : 'Ctrl';
 
 const COMMAND_LABEL_KEYS: Record<ShortcutCommandId, TranslationKeys> = {
@@ -62,6 +63,7 @@ export default function ShortcutHelp() {
   const fixedShortcuts = [
     { keys: `${mod}+C`, desc: t('sc_copy') },
     { keys: `${mod}+V`, desc: t('sc_paste') },
+    { keys: `${mod}+X`, desc: t('sc_reservedCut') },
     { keys: `${mod}+K`, desc: t('commandPalette') },
     { keys: 'Escape', desc: t('sc_deselect') },
     { keys: isMac ? '\u2190\u2191\u2192\u2193' : 'Arrow Keys', desc: t('sc_move1') },
@@ -89,6 +91,8 @@ export default function ShortcutHelp() {
     // (Escape, Tab) nor the editor may react to it.
     event.preventDefault();
     event.stopPropagation();
+    // A key still held from the click or Enter that started recording.
+    if (event.repeat) return;
     if (event.key === 'Escape') {
       setCapture(null);
       setError(null);
@@ -108,7 +112,8 @@ export default function ShortcutHelp() {
         .replace('{keys}', keys)
         .replace('{action}', t(actionLabelKey(result.conflictWith))));
     } else {
-      setError(t('shortcutReserved').replace('{keys}', keys));
+      setError(t(result.reason === 'reserved' ? 'shortcutReserved' : 'shortcutInvalid')
+        .replace('{keys}', keys));
     }
   };
 
@@ -129,11 +134,18 @@ export default function ShortcutHelp() {
             const capturing = isCapturing(action, slot);
             const keys = binding ? formatBinding(binding, isMac) : null;
             return (
-              <span key={binding ?? 'new'} className="shortcut-binding">
+              // Keyed by slot so the focused button survives a change of its
+              // binding; otherwise focus would fall out of the dialog.
+              <span key={slot} className="shortcut-binding">
                 <button
                   type="button"
                   className={`shortcut-key shortcut-key-btn ${capturing ? 'capturing' : ''} ${binding ? '' : 'empty'}`}
-                  onClick={() => startCapture(action, slot)}
+                  onClick={(event) => {
+                    // Safari does not focus a button on click; recording
+                    // needs the key events to arrive here.
+                    event.currentTarget.focus();
+                    startCapture(action, slot);
+                  }}
                   onKeyDown={(event) => handleCaptureKey(event, action, slot)}
                   onBlur={() => { if (capturing) setCapture(null); }}
                   aria-pressed={capturing}
@@ -147,7 +159,15 @@ export default function ShortcutHelp() {
                   <button
                     type="button"
                     className="shortcut-clear-btn"
-                    onClick={() => { setCapture(null); setError(null); clear(action, slot); }}
+                    onClick={(event) => {
+                      // This button may disappear with the binding: hand
+                      // focus to the slot's key button, which always remains.
+                      event.currentTarget.parentElement
+                        ?.querySelector<HTMLElement>('.shortcut-key-btn')?.focus();
+                      setCapture(null);
+                      setError(null);
+                      clear(action, slot);
+                    }}
                     aria-label={t('shortcutRemove').replace('{action}', label).replace('{keys}', keys)}
                   >
                     ×
