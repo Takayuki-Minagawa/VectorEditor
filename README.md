@@ -79,7 +79,7 @@ See [対応範囲・操作説明](DXF_対応範囲.md) for format limits, layer 
 - Space+drag or middle-button drag to pan; the mouse wheel zooms around the pointer
 - Configurable drawing bounds (default 10,000 × 8,000 mm) and fit-to-view support
 - Adaptive grid rendering limits line density at extreme zoom levels
-- OSNAP candidates include endpoints, midpoints, centres, intersections, quadrants, perpendicular and tangent points (from the second point of a segment), and nearest points on outlines, using a screen-consistent snap threshold; the `OSNAP` status-bar menu selects the active kinds (nearest is off by default)
+- OSNAP candidates include endpoints, midpoints, centres, intersections, quadrants, perpendicular points on straight outlines and circles and tangent points on circles (from the second point of a line-type segment), and nearest points on straight outlines and circles when no other snap is in range, using a screen-consistent snap threshold; the `OSNAP` status-bar menu selects the active kinds (nearest is off by default)
 - The Navigator overview (status bar) shows the whole drawing, including objects outside the drawing bounds; click or drag in it to pan
 - Associative dimensions store stable object/anchor references and refresh their value after referenced geometry changes
 - Connectors store stable endpoint references and follow moved objects; hold `Alt` while drawing to create an elbow route
@@ -266,10 +266,11 @@ src/
     sectionProfileTemplates.ts  Dimension-driven basic steel section profiles
     sectionBoolean.ts      Material union and cut-out operations
     sectionProperties.ts   Area, centroid, inertia, axes, distances, and moduli
-    documentSerializer.ts  Schema v3 validation, migration, restore
+    documentSerializer.ts  Schema v4 validation, migration, restore
     historyService.ts      Serialized/abortable history restoration
     semanticObjects.ts     Linked dimensions and connectors
     cadSnapping.ts         CAD snap candidates and priorities
+    osnapSettings.ts       OSNAP kind defaults and persistence
     shortcuts.ts           Shortcut defaults, validation and persistence
     navigatorGeometry.ts   Overview fitting, visible region and scroll/pan maths
     stylePresets.ts        Typed editor styles and presets
@@ -294,7 +295,7 @@ The trace domain stages, intermediate-data validation, Fabric conversion, Worker
 - Added the Navigator (minimap) overlay with click/drag panning in CAD mode and scrolling in illustration mode.
 - Fixed zoomed illustration pages whose top and left edges could not be scrolled into view; zooming now keeps the view centre.
 - Refactored the trace pipeline into `domain/trace/` and history limits into `store/historyLimits.ts`.
-- Resolved production `npm audit` advisories by pinning Fabric's transitive `jsdom`, `parse5` and `undici`.
+- Resolved production `npm audit` advisories by overriding the `jsdom`, `parse5` and `undici` versions in Fabric's dependency chain.
 
 ### v1.4.0
 
