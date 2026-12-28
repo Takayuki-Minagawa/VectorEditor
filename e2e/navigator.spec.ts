@@ -93,4 +93,12 @@ test('the navigator scrolls a zoomed illustration page', async ({ page }) => {
 
   await page.mouse.click(box.x + 12, box.y + 8);
   await expect.poll(async () => (await viewState(page)).scrollTop).toBe(0);
+  // The page's top-left corner is really in view, not cut off by centring.
+  const corner = await page.evaluate(() => {
+    const wrapper = document.querySelector('.canvas-wrapper')!.getBoundingClientRect();
+    const sheet = document.querySelector('.canvas-wrapper canvas')!.getBoundingClientRect();
+    return { dx: sheet.left - wrapper.left, dy: sheet.top - wrapper.top };
+  });
+  expect(corner.dx).toBeGreaterThanOrEqual(0);
+  expect(corner.dy).toBeGreaterThanOrEqual(0);
 });

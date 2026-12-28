@@ -6,6 +6,7 @@ import { useI18n } from '../i18n/useI18n';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUiStore } from '../store/useUiStore';
 import {
+  clampRectToArea,
   fitNavigator,
   navigatorExtent,
   navigatorToScene,
@@ -23,6 +24,47 @@ const HEIGHT = 140;
 const REDRAW_DELAY_MS = 80;
 /** Above this count objects are drawn as boxes to keep redraws cheap. */
 const MAX_DETAILED_OBJECTS = 400;
+/** Smallest size of the view outline, so it never disappears. */
+const MIN_VIEW_BOX = 3;
+
+/** Returns the off-screen scene layer at the size the pixel ratio needs. */
+function sizedLayer(existing: HTMLCanvasElement | null, ratio: number): HTMLCanvasElement {
+  const layer = existing ?? document.createElement('canvas');
+  const width = Math.round(WIDTH * ratio);
+  if (layer.width !== width) {
+    layer.width = width;
+    layer.height = Math.round(HEIGHT * ratio);
+  }
+  return layer;
+}
+
+/**
+ * Draws an object straight onto the overview, in scene coordinates.
+ *
+ * `object.render()` is avoided on purpose: it would build Fabric's per-object
+ * cache bitmap (sized for the main canvas zoom) for every object outside the
+ * main viewport, and scale shadows by the main viewport transform. Returns
+ * false when the object cannot be drawn this way and needs a placeholder.
+ */
+function drawObjectUncached(ctx: CanvasRenderingContext2D, object: fabric.FabricObject): boolean {
+  if (object.isNotVisible()) return true;
+  if (object.clipPath) return false;
+  const children = (object as { _objects?: fabric.FabricObject[] })._objects;
+  if (Array.isArray(children)) {
+    // Outside a group render pass each child resolves its full scene
+    // transform and opacity, so the children are drawn one by one.
+    return children.every((child) => drawObjectUncached(ctx, child));
+  }
+  ctx.save();
+  try {
+    object.transform(ctx);
+    ctx.globalAlpha *= object.getObjectOpacity();
+    object.drawObject(ctx, false, {} as Parameters<fabric.FabricObject['drawObject']>[2]);
+  } finally {
+    ctx.restore();
+  }
+  return true;
+}
 
 interface NavigatorProps {
   canvas: fabric.Canvas | null;
@@ -63,19 +105,54 @@ export default function Navigator({ canvas, wrapper, viewport, onViewportChange 
   const setNavigatorOpen = useUiStore((s) => s.setNavigatorOpen);
   const mapRef = useRef<HTMLCanvasElement>(null);
   const fitRef = useRef<NavigatorFit | null>(null);
+  /** Off-screen copy of the scene, so moving the view repaints cheaply. */
+  const layerRef = useRef<HTMLCanvasElement | null>(null);
   const dragging = useRef(false);
   const isCad = drawingMode === 'cad';
 
-  const draw = useCallback(() => {
+  const paint = useCallback(() => {
     const map = mapRef.current;
-    if (!map || !canvas || !wrapper || !canvas.lowerCanvasEl) return;
+    const layer = layerRef.current;
+    const fit = fitRef.current;
+    if (!map || !layer || !fit || !canvas || !wrapper || !canvas.lowerCanvasEl) return;
     const ctx = map.getContext('2d');
+    if (!ctx) return;
+    if (map.width !== layer.width || map.height !== layer.height) {
+      map.width = layer.width;
+      map.height = layer.height;
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, map.width, map.height);
+    if (layer.width > 0 && layer.height > 0) ctx.drawImage(layer, 0, 0);
+
+    const visible = visibleSceneRect(viewportInput(canvas, wrapper));
+    if (!visible) return;
+    const ratio = map.width / WIDTH;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    // Kept inside the map so a view panned beyond the overview stays marked.
+    const box = clampRectToArea(sceneRectToNavigator(visible, fit), WIDTH, HEIGHT, MIN_VIEW_BOX);
+    ctx.fillStyle = 'rgba(37, 99, 235, 0.12)';
+    ctx.strokeStyle = '#2563eb';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(box.left, box.top, box.width, box.height);
+    ctx.strokeRect(box.left, box.top, box.width, box.height);
+  }, [canvas, wrapper]);
+
+  /** Renders the scene into the off-screen layer, then repaints the map. */
+  const draw = useCallback(() => {
+    if (!canvas || !wrapper || !canvas.lowerCanvasEl) return;
+    const ratio = window.devicePixelRatio || 1;
+    const layer = sizedLayer(layerRef.current, ratio);
+    layerRef.current = layer;
+    const ctx = layer.getContext('2d');
     if (!ctx) return;
 
     const base: NavRect = isCad
       ? { left: 0, top: 0, width: cadWidth, height: cadHeight }
       : { left: 0, top: 0, width: canvasWidth, height: canvasHeight };
-    const objects = canvas.getObjects().filter((object) => object.visible !== false);
+    const objects = canvas.getObjects().filter(
+      (object) => object.visible !== false && !object.excludeFromExport,
+    );
     const bounds = objects.map((object) => object.getBoundingRect());
     // An illustration cannot scroll beyond its page, so only CAD grows the
     // overview to reach objects outside the drawing area.
@@ -83,11 +160,6 @@ export default function Navigator({ canvas, wrapper, viewport, onViewportChange 
     const fit = fitNavigator(extent, WIDTH, HEIGHT);
     fitRef.current = fit;
 
-    const ratio = window.devicePixelRatio || 1;
-    if (map.width !== Math.round(WIDTH * ratio)) {
-      map.width = Math.round(WIDTH * ratio);
-      map.height = Math.round(HEIGHT * ratio);
-    }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
@@ -98,39 +170,29 @@ export default function Navigator({ canvas, wrapper, viewport, onViewportChange 
     ctx.lineWidth = 1;
     ctx.strokeRect(page.left + 0.5, page.top + 0.5, page.width - 1, page.height - 1);
 
+    const drawBox = (rect: NavRect) => {
+      const box = sceneRectToNavigator(rect, fit);
+      ctx.fillStyle = 'rgba(31, 78, 121, 0.35)';
+      ctx.fillRect(box.left, box.top, Math.max(1, box.width), Math.max(1, box.height));
+    };
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, WIDTH, HEIGHT);
     ctx.clip();
-    if (objects.length <= MAX_DETAILED_OBJECTS) {
-      ctx.transform(fit.scale, 0, 0, fit.scale, fit.offsetX, fit.offsetY);
-      // Objects outside the main viewport must still appear in the overview.
-      const skipOffscreen = canvas.skipOffscreen;
-      canvas.skipOffscreen = false;
-      try {
-        objects.forEach((object) => object.render(ctx));
-      } finally {
-        canvas.skipOffscreen = skipOffscreen;
+    const detailed = objects.length <= MAX_DETAILED_OBJECTS;
+    objects.forEach((object, index) => {
+      if (detailed) {
+        ctx.save();
+        ctx.transform(fit.scale, 0, 0, fit.scale, fit.offsetX, fit.offsetY);
+        const drawn = drawObjectUncached(ctx, object);
+        ctx.restore();
+        if (drawn) return;
       }
-    } else {
-      ctx.fillStyle = 'rgba(31, 78, 121, 0.35)';
-      bounds.forEach((rect) => {
-        const box = sceneRectToNavigator(rect, fit);
-        ctx.fillRect(box.left, box.top, Math.max(1, box.width), Math.max(1, box.height));
-      });
-    }
+      drawBox(bounds[index]);
+    });
     ctx.restore();
-
-    const visible = visibleSceneRect(viewportInput(canvas, wrapper));
-    if (visible) {
-      const box = sceneRectToNavigator(visible, fit);
-      ctx.fillStyle = 'rgba(37, 99, 235, 0.12)';
-      ctx.strokeStyle = '#2563eb';
-      ctx.lineWidth = 1.5;
-      ctx.fillRect(box.left, box.top, box.width, box.height);
-      ctx.strokeRect(box.left, box.top, box.width, box.height);
-    }
-  }, [backgroundColor, cadHeight, cadWidth, canvas, canvasHeight, canvasWidth, isCad, wrapper]);
+    paint();
+  }, [backgroundColor, cadHeight, cadWidth, canvas, canvasHeight, canvasWidth, isCad, paint, wrapper]);
 
   // Redraws are coalesced: the main canvas renders far more often (every
   // pointer move while dragging) than the overview needs to follow.
@@ -149,8 +211,13 @@ export default function Navigator({ canvas, wrapper, viewport, onViewportChange 
     const dispose = canvas.on('after:render', scheduleDraw);
     wrapper.addEventListener('scroll', scheduleDraw, { passive: true });
     window.addEventListener('resize', scheduleDraw);
+    // Side panels and the header resize the wrapper without a window resize.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleDraw);
+    observer?.observe(wrapper);
+    if (canvas.lowerCanvasEl) observer?.observe(canvas.lowerCanvasEl);
     return () => {
       dispose();
+      observer?.disconnect();
       wrapper.removeEventListener('scroll', scheduleDraw);
       window.removeEventListener('resize', scheduleDraw);
       if (timer.current !== null) {
@@ -166,7 +233,7 @@ export default function Navigator({ canvas, wrapper, viewport, onViewportChange 
 
   const moveTo = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const fit = fitRef.current;
-    if (!fit || !canvas || !wrapper) return;
+    if (!fit || !canvas || !wrapper || !canvas.lowerCanvasEl) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const point = navigatorToScene(
       { x: event.clientX - rect.left, y: event.clientY - rect.top },
@@ -182,7 +249,13 @@ export default function Navigator({ canvas, wrapper, viewport, onViewportChange 
       const { dx, dy } = scrollDeltaToCenter(point, viewportInput(canvas, wrapper));
       wrapper.scrollBy(dx, dy);
     }
-    draw();
+    // Only the view outline moves; the scene layer follows on the next
+    // coalesced redraw.
+    paint();
+  };
+
+  const endDrag = () => {
+    dragging.current = false;
   };
 
   return (
@@ -205,6 +278,8 @@ export default function Navigator({ canvas, wrapper, viewport, onViewportChange 
         style={{ width: WIDTH, height: HEIGHT }}
         role="img"
         aria-label={t('navigatorMapLabel')}
+        // Keeps keyboard focus (e.g. text being edited) on the main canvas.
+        onMouseDown={(event) => event.preventDefault()}
         onPointerDown={(event) => {
           if (event.button !== 0) return;
           dragging.current = true;
@@ -215,12 +290,12 @@ export default function Navigator({ canvas, wrapper, viewport, onViewportChange 
           if (dragging.current) moveTo(event);
         }}
         onPointerUp={(event) => {
-          dragging.current = false;
+          if (event.button !== 0) return;
+          endDrag();
           event.currentTarget.releasePointerCapture?.(event.pointerId);
         }}
-        onPointerCancel={() => {
-          dragging.current = false;
-        }}
+        onPointerCancel={endDrag}
+        onLostPointerCapture={endDrag}
       />
     </div>
   );

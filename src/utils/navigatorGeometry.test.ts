@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clampRectToArea,
   fitNavigator,
   navigatorExtent,
   navigatorToScene,
@@ -113,5 +114,22 @@ describe('centering', () => {
     // (400, 200) is already at the centre of the visible 150..650 × 50..350 area.
     expect(scrollDeltaToCenter({ x: 400, y: 200 }, input)).toEqual({ dx: 0, dy: 0 });
     expect(scrollDeltaToCenter({ x: 500, y: 150 }, input)).toEqual({ dx: 200, dy: -100 });
+  });
+});
+
+describe('clampRectToArea', () => {
+  it('leaves a rectangle inside the area unchanged', () => {
+    expect(clampRectToArea({ left: 10, top: 20, width: 30, height: 40 }, 200, 140, 3))
+      .toEqual({ left: 10, top: 20, width: 30, height: 40 });
+  });
+
+  it('clips a rectangle that overlaps an edge', () => {
+    expect(clampRectToArea({ left: -20, top: 100, width: 50, height: 80 }, 200, 140, 3))
+      .toEqual({ left: 0, top: 100, width: 30, height: 40 });
+  });
+
+  it('keeps a minimum marker at the nearest edge for a rectangle outside the area', () => {
+    expect(clampRectToArea({ left: 500, top: -90, width: 40, height: 30 }, 200, 140, 3))
+      .toEqual({ left: 197, top: 0, width: 3, height: 3 });
   });
 });

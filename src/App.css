@@ -326,10 +326,15 @@
   min-width: 0;
   overflow: auto;
   display: flex;
-  align-items: center;
-  justify-content: center;
   background: #e0e0e0;
   position: relative;
+}
+
+/* Auto margins centre the page and, unlike centred alignment, keep its top
+   and left edges scrollable when it is larger than the wrapper. */
+.canvas-wrapper:not(.cad-mode) > .canvas-container {
+  margin: auto;
+  flex-shrink: 0;
 }
 
 .canvas-wrapper.cad-mode {

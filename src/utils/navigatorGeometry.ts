@@ -140,3 +140,18 @@ export function scrollDeltaToCenter(
     dy: canvas.top + point.y * zoom + panY - (wrapper.top + wrapper.height / 2),
   };
 }
+
+/**
+ * Moves and shrinks a rectangle so that it lies inside `0..width × 0..height`,
+ * keeping at least `minSize` of it visible at the nearest edge.
+ */
+export function clampRectToArea(rect: NavRect, width: number, height: number, minSize = 0): NavRect {
+  const clampAxis = (start: number, size: number, limit: number) => {
+    const from = Math.min(Math.max(start, 0), Math.max(0, limit - minSize));
+    const to = Math.max(Math.min(start + size, limit), from + minSize);
+    return { from, size: Math.min(to, limit) - from };
+  };
+  const x = clampAxis(rect.left, rect.width, width);
+  const y = clampAxis(rect.top, rect.height, height);
+  return { left: x.from, top: y.from, width: x.size, height: y.size };
+}
