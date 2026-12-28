@@ -1,6 +1,6 @@
 # Vector Illustration Editor
 
-Vector Illustration Editor v1.5.0 is a browser-based editor for diagrams, illustrations, floor plans, and other vector drawings. It combines an office-style illustration workflow with a real-scale CAD mode and keeps project data in the browser unless the user explicitly exports it.
+Vector Illustration Editor v1.5.1 is a browser-based editor for diagrams, illustrations, floor plans, and other vector drawings. It combines an office-style illustration workflow with a real-scale CAD mode and keeps project data in the browser unless the user explicitly exports it.
 
 **日本語:** 資料・マニュアル・教材向けの挿絵から、実寸ベースの建築図面まで作成できるブラウザ版ベクターエディタです。UI は日本語（初期設定）と英語に対応しています。
 
@@ -80,7 +80,7 @@ See [対応範囲・操作説明](DXF_対応範囲.md) for format limits, layer 
 - Configurable drawing bounds (default 10,000 × 8,000 mm) and fit-to-view support
 - Adaptive grid rendering limits line density at extreme zoom levels
 - OSNAP candidates include endpoints, midpoints, centres, intersections, quadrants, perpendicular points on straight outlines and circles and tangent points on circles (from the second point of a line-type segment), and nearest points on straight outlines and circles when no other snap is in range, using a screen-consistent snap threshold; the `OSNAP` status-bar menu selects the active kinds (nearest is off by default)
-- The Navigator overview (status bar) shows the whole drawing, including objects outside the drawing bounds; click or drag in it to pan
+- The Navigator overview (status bar) shows the whole drawing, including objects outside the drawing bounds; click or drag in it to pan, or focus it with Tab and use the arrow keys
 - Associative dimensions store stable object/anchor references and refresh their value after referenced geometry changes
 - Connectors store stable endpoint references and follow moved objects; hold `Alt` while drawing to create an elbow route
 - Rulers and guide coordinates share the active canvas viewport, including pan, zoom, and resize changes
@@ -170,16 +170,16 @@ CAD PDF files are generated in millimetres with the requested physical paper siz
 - Form labels, pressed states, keyboard navigation, reduced-motion preferences, and responsive breakpoints are included
 - Toast notifications report save, load, import, export, auto-save, and storage outcomes without blocking the editor
 - Built-in shortcut reference with customizable bindings (stored per browser; a key already used by another action is rejected) and a bilingual help manual
-- Navigator overview that can be toggled from the status bar, the command palette, or an assignable shortcut
+- Navigator overview that can be toggled from the status bar, the command palette, or an assignable shortcut; in both modes, focus it with Tab and use the arrow keys (Shift for larger steps) to move the view
 
 ## Getting started
 
 ### Prerequisites
 
-- Node.js 20 or later (the CI environment uses Node.js 20)
+- Node.js 20.19+ or 22.12+ (required by Vite 8; the CI environment uses Node.js 20)
 - npm
 
-KaTeX is at `0.19.0` for its trust-restriction security fix and compatibility with the Node.js 20 CI toolchain. Check the Node.js requirement of its CLI dependency before upgrading it.
+KaTeX is pinned to an exact version (`0.19.1`) so rendering and its trust-restriction security fix change only through a deliberate upgrade. Its CLI dependency (`commander` 15) declares Node.js ≥ 22.12, so `npm ci` on Node.js 20 prints an engine warning; the CLI is not used by this app.
 
 ### Install and run
 
@@ -214,14 +214,14 @@ CI runs lint, type checking, unit tests, production dependency auditing, build, 
 | TypeScript | 5.9 | Static types and build checks |
 | Fabric.js | 7.4 | Canvas rendering and object manipulation |
 | polygon-clipping | 0.15 | Section union and difference operations |
-| Zustand | 5.0 | Editor, UI, and i18n state |
+| Zustand | 5.1 | Editor, UI, and i18n state |
 | jsPDF | 4.2 | PDF generation |
-| svg2pdf.js | 2.8 | SVG-to-PDF rendering |
-| KaTeX | 0.19.0 | LaTeX rendering |
+| svg2pdf.js | 2.10 | SVG-to-PDF rendering |
+| KaTeX | 0.19.1 | LaTeX rendering |
 | html2canvas | 1.4 | LaTeX bitmap capture |
-| Vite | 7.3 | Development and production build |
+| Vite | 8.4 | Development and production build |
 | Vitest / Testing Library | 4.1 / 16.3 | Unit and component tests |
-| Playwright | 1.61 | Browser end-to-end tests |
+| Playwright | 1.66 | Browser end-to-end tests |
 
 ## Project structure
 
@@ -234,7 +234,7 @@ src/
     ProjectManager.tsx     Named projects and version snapshots
     SymbolLibrary.tsx      Browser-local reusable assets
     CommandPalette.tsx     Ctrl/⌘+K action search
-    Navigator.tsx          Overview (minimap) with click/drag view movement
+    Navigator.tsx          Overview (minimap) with click/drag/arrow-key view movement
     OsnapMenu.tsx          CAD object-snap kind menu
     ShortcutHelp.tsx       Shortcut list and binding editor
     ToolPanel.tsx          Registry-driven drawing tools
@@ -292,6 +292,12 @@ The trace domain stages, intermediate-data validation, Fabric conversion, Worker
 - [追加機能.md](./追加機能.md) — feature implementation status and backlog (Japanese)
 
 ## Changelog
+
+### v1.5.1
+
+- Navigator: arrow-key panning on the focused overview (Shift for larger steps), a view outline and centring that account for the rulers; panning, zooming or scrolling no longer re-render the overview scene (only the view outline is repainted).
+- Refactored `TraceDialog.tsx` into `useTraceSession`, `TracePreview` and `TraceOptionsForm`, and split the editor store into a history engine, a page slice, store effects and types (no behaviour change).
+- Updated dependencies: Vite 8 with `@vitejs/plugin-react` 6, React 19.3.1, KaTeX 0.19.1, svg2pdf.js 2.10, zustand 5.1.1, Playwright 1.66 and other in-range tools.
 
 ### v1.5.0
 
