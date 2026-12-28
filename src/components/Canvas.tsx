@@ -908,6 +908,8 @@ export default function Canvas() {
 
   // Zooming an illustration resizes the page inside the scrolling wrapper;
   // keep the page point at the centre of the view where it was.
+  // This reads the scroll offset before Fabric shrinks its own container (a
+  // passive effect in useCadViewport), i.e. before the browser clamps it.
   const previousZoom = useRef(zoom);
   useLayoutEffect(() => {
     const before = previousZoom.current;
