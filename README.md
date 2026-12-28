@@ -234,6 +234,7 @@ src/
     ProjectManager.tsx     Named projects and version snapshots
     SymbolLibrary.tsx      Browser-local reusable assets
     CommandPalette.tsx     Ctrl/⌘+K action search
+    TraceDialog.tsx        Vectorization dialog (with TracePreview and TraceOptionsForm)
     Navigator.tsx          Overview (minimap) with click/drag view movement
     OsnapMenu.tsx          CAD object-snap kind menu
     ShortcutHelp.tsx       Shortcut list and binding editor
@@ -248,6 +249,7 @@ src/
     tools.ts               Exhaustive tool registry and metadata
   hooks/
     useDrawingSession.ts   Drawing-session state and preview cleanup
+    useTraceSession.ts     Trace dialog source image, options, and debounced Worker job
     useCadViewport.ts      CAD pan/zoom/grid and viewport publication
     useAutoSave.ts         Timed auto-save and legacy migration
   services/
