@@ -23,6 +23,11 @@ import {
 import { useI18n } from '../i18n/useI18n';
 import { historyService } from '../utils/historyService';
 import {
+  serializedObjectsSize,
+  snapshotsEqual,
+  trimHistory,
+} from './historyLimits';
+import {
   applyThemeToDom,
   loadThemePreference,
   saveThemePreference,
@@ -158,60 +163,11 @@ export interface Toast {
   type: ToastType;
 }
 
-const MAX_HISTORY = 50;
-const MAX_HISTORY_BYTES = 32 * 1024 * 1024;
-
 let transactionDepth = 0;
 let transactionChange: HistoryChange | null = null;
 let historyRequestId = 0;
-const serializedObjectSizes = new WeakMap<SerializedCanvasData, number>();
 
 type HistoryChange = 'settings' | 'objects';
-
-function snapshotSettingsJson(snapshot: CanvasSnapshot): string {
-  // Overriding instead of manually listing settings keeps comparisons correct
-  // when CanvasSnapshot gains another setting, without traversing objects.
-  return JSON.stringify({ ...snapshot, objects: undefined, pages: snapshot.pages?.map((page) => ({ ...page, objects: undefined })) });
-}
-
-function snapshotsEqual(left: CanvasSnapshot, right: CanvasSnapshot): boolean {
-  if (left.objects === right.objects) {
-    return snapshotSettingsJson(left) === snapshotSettingsJson(right);
-  }
-  return JSON.stringify(left) === JSON.stringify(right);
-}
-
-function serializedObjectsSize(objects: SerializedCanvasData): number {
-  const cached = serializedObjectSizes.get(objects);
-  if (cached !== undefined) return cached;
-  const size = JSON.stringify(objects).length * 2;
-  serializedObjectSizes.set(objects, size);
-  return size;
-}
-
-function historySize(history: CanvasSnapshot[]): number {
-  const uniqueObjects = new Set<SerializedCanvasData>();
-  let totalBytes = 0;
-  history.forEach((snapshot) => {
-    totalBytes += snapshotSettingsJson(snapshot).length * 2;
-    uniqueObjects.add(snapshot.objects);
-    snapshot.pages?.forEach((page) => uniqueObjects.add(page.objects));
-  });
-  uniqueObjects.forEach((objects) => {
-    totalBytes += serializedObjectsSize(objects);
-  });
-  return totalBytes;
-}
-
-function trimHistory(history: CanvasSnapshot[]): CanvasSnapshot[] {
-  while (
-    history.length > 1
-    && (history.length > MAX_HISTORY || historySize(history) > MAX_HISTORY_BYTES)
-  ) {
-    history.shift();
-  }
-  return history;
-}
 
 /**
  * The subset of editor state that is persisted with a document. Every

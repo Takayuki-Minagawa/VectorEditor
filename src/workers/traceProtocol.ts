@@ -7,32 +7,20 @@ import {
   type TraceOptions,
   type TraceThresholdMethod,
 } from '../domain/trace/tracedDrawing';
+import type {
+  TraceErrorCode,
+  TraceProgressStage,
+} from '../domain/trace/pipelineTypes';
 import { isRecord } from '../utils/guards';
 
 export { DEFAULT_TRACE_OPTIONS, isTraceOptions };
-export type { TraceMode, TraceOptions, TraceThresholdMethod };
-
-export type TraceProgressStage =
-  | 'preprocess'
-  | 'components'
-  | 'contours'
-  | 'centerlines'
-  | 'simplify'
-  | 'classify'
-  | 'align'
-  | 'complete';
-
-export type TraceErrorCode =
-  | 'INVALID_IMAGE'
-  | 'INVALID_OPTIONS'
-  | 'NO_SHAPES'
-  | 'VERTEX_LIMIT_EXCEEDED'
-  | 'CANCELLED'
-  | 'TIMEOUT'
-  | 'WORKER_UNAVAILABLE'
-  | 'WORKER_ERROR'
-  | 'INVALID_RESPONSE'
-  | 'PROCESSING_FAILED';
+export type {
+  TraceErrorCode,
+  TraceMode,
+  TraceOptions,
+  TraceProgressStage,
+  TraceThresholdMethod,
+};
 
 export interface TraceRequest {
   type: 'trace';
