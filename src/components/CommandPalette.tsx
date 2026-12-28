@@ -3,6 +3,8 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import * as fabric from 'fabric';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUiStore } from '../store/useUiStore';
+import { useShortcutStore } from '../store/useShortcutStore';
+import { shortcutHint } from '../utils/shortcuts';
 import { useI18n } from '../i18n/useI18n';
 import { ALL_TOOLS } from '../domain/tools';
 import {
@@ -69,6 +71,7 @@ export default function CommandPalette() {
   const drawingMode = useEditorStore((state) => state.drawingMode);
   const showToast = useEditorStore((state) => state.showToast);
   const t = useI18n((state) => state.t);
+  const shortcutBindings = useShortcutStore((state) => state.bindings);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -114,22 +117,22 @@ export default function CommandPalette() {
     };
     const canvasActions: EditorAction[] = [
       { id: 'measure-shape', label: t('measureShape'), keywords: 'measure area perimeter 面積 周長', disabled: !canvas || !selectionCount, perform: () => window.dispatchEvent(new Event(MEASURE_SHAPE_EVENT)) },
-      { id: 'undo', label: t('undo'), keywords: 'undo history', shortcut: '⌘/Ctrl+Z', disabled: isRestoring || historyIndex <= 0, perform: undo },
-      { id: 'redo', label: t('redo'), keywords: 'redo history', shortcut: '⌘/Ctrl+Shift+Z', disabled: isRestoring || historyIndex >= historyLength - 1, perform: redo },
-      { id: 'select-all', label: t('selectAll'), keywords: 'selection all', shortcut: '⌘/Ctrl+A', disabled: !canvas, perform: () => { if (canvas) selectAll(canvas); } },
+      { id: 'undo', label: t('undo'), keywords: 'undo history', shortcut: shortcutHint(shortcutBindings, 'undo') || undefined, disabled: isRestoring || historyIndex <= 0, perform: undo },
+      { id: 'redo', label: t('redo'), keywords: 'redo history', shortcut: shortcutHint(shortcutBindings, 'redo') || undefined, disabled: isRestoring || historyIndex >= historyLength - 1, perform: redo },
+      { id: 'select-all', label: t('selectAll'), keywords: 'selection all', shortcut: shortcutHint(shortcutBindings, 'selectAll') || undefined, disabled: !canvas, perform: () => { if (canvas) selectAll(canvas); } },
       { id: 'copy', label: t('ctx_copy'), keywords: 'clipboard copy', shortcut: '⌘/Ctrl+C', disabled: !canvas || selectionCount === 0, perform: () => { if (canvas) copyActive(canvas, setClipboard); } },
       { id: 'paste', label: t('ctx_paste'), keywords: 'clipboard paste', shortcut: '⌘/Ctrl+V', disabled: !canvas || !clipboard, perform: () => { if (canvas) pasteClipboard(canvas, clipboard, setClipboard, pushHistory); } },
-      { id: 'duplicate', label: t('duplicate'), keywords: 'clone duplicate', shortcut: '⌘/Ctrl+D', disabled: !canvas || selectionCount === 0, perform: () => { if (canvas) duplicateActive(canvas, pushHistory); } },
+      { id: 'duplicate', label: t('duplicate'), keywords: 'clone duplicate', shortcut: shortcutHint(shortcutBindings, 'duplicate') || undefined, disabled: !canvas || selectionCount === 0, perform: () => { if (canvas) duplicateActive(canvas, pushHistory); } },
       { id: 'array-copy', label: t('arrayCopy'), keywords: 'array pattern rectangular polar copy 配列 複写 複製', disabled: !canvas || isRestoring || selectionCount === 0, perform: openArrayCopyDialog },
       { id: 'guide-manager', label: t('guideManager'), keywords: 'guide numeric ruler ガイド 数値', disabled: !canvas || isRestoring, perform: openGuideManagerDialog },
-      { id: 'delete', label: t('delete'), keywords: 'remove delete', shortcut: 'Delete', disabled: !canvas || selectionCount === 0, perform: () => { if (canvas) deleteSelected(canvas, pushHistory); } },
+      { id: 'delete', label: t('delete'), keywords: 'remove delete', shortcut: shortcutHint(shortcutBindings, 'delete') || undefined, disabled: !canvas || selectionCount === 0, perform: () => { if (canvas) deleteSelected(canvas, pushHistory); } },
       { id: 'toggle-tools', label: t('toggleToolsPanel'), keywords: 'panel sidebar tools', perform: toggleLeftPanel },
       { id: 'toggle-properties', label: t('togglePropertiesPanel'), keywords: 'panel sidebar properties layers', perform: toggleRightPanel },
-      { id: 'toggle-grid', label: t('toggleGridCommand'), keywords: 'grid view', perform: toggleGrid },
-      { id: 'toggle-grid-snap', label: t('toggleGridSnapCommand'), keywords: 'grid snap', perform: toggleSnap },
+      { id: 'toggle-grid', label: t('toggleGridCommand'), keywords: 'grid view', shortcut: shortcutHint(shortcutBindings, 'toggleGrid') || undefined, perform: toggleGrid },
+      { id: 'toggle-grid-snap', label: t('toggleGridSnapCommand'), keywords: 'grid snap', shortcut: shortcutHint(shortcutBindings, 'toggleSnap') || undefined, perform: toggleSnap },
       { id: 'toggle-object-snap', label: t('snapToObjects'), keywords: 'osnap object endpoint midpoint', perform: toggleSnapToObjects },
-      { id: 'toggle-rulers', label: t('rulers'), keywords: 'ruler guide', perform: toggleRulers },
-      { id: 'toggle-ortho', label: t('ortho'), keywords: 'orthogonal angle', perform: toggleOrtho },
+      { id: 'toggle-rulers', label: t('rulers'), keywords: 'ruler guide', shortcut: shortcutHint(shortcutBindings, 'toggleRulers') || undefined, perform: toggleRulers },
+      { id: 'toggle-ortho', label: t('ortho'), keywords: 'orthogonal angle', shortcut: shortcutHint(shortcutBindings, 'toggleOrtho') || undefined, perform: toggleOrtho },
       { id: 'toggle-theme', label: t('tip_theme'), keywords: 'theme dark light', perform: toggleTheme },
       { id: 'startup-restore-auto', label: t('startupRestoreAuto'), keywords: 'startup restore autosave auto 起動 復元 自動保存', perform: () => setStartupRestore('auto') },
       { id: 'startup-restore-ask', label: t('startupRestoreAsk'), keywords: 'startup restore autosave ask confirm 起動 復元 確認', perform: () => setStartupRestore('ask') },
@@ -215,10 +218,11 @@ export default function CommandPalette() {
         label: `${t('activateTool')}: ${t(tool.labelKey)}`,
         keywords: `tool ${tool.tool} ${tool.category}`,
         disabled: tool.tool === 'calibrate' && (drawingMode !== 'cad' || selectionCount === 0),
+        shortcut: shortcutHint(shortcutBindings, `tool:${tool.tool}`) || undefined,
         perform: () => setActiveTool(tool.tool),
       })),
     ];
-  }, [canFillet, canvas, clipboard, drawingMode, historyIndex, historyLength, isRestoring, pushHistory, redo, selectionCount, setActiveTool, setClipboard, showToast, t, toggleGrid, toggleLeftPanel, toggleOrtho, toggleRightPanel, toggleRulers, toggleSnap, toggleSnapToObjects, toggleTheme, undo]);
+  }, [shortcutBindings, canFillet, canvas, clipboard, drawingMode, historyIndex, historyLength, isRestoring, pushHistory, redo, selectionCount, setActiveTool, setClipboard, showToast, t, toggleGrid, toggleLeftPanel, toggleOrtho, toggleRightPanel, toggleRulers, toggleSnap, toggleSnapToObjects, toggleTheme, undo]);
 
   const filtered = useMemo(() => {
     const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
