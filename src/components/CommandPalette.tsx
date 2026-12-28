@@ -50,6 +50,7 @@ export default function CommandPalette() {
   const setOpen = useUiStore((state) => state.setCommandPaletteOpen);
   const toggleLeftPanel = useUiStore((state) => state.toggleLeftPanel);
   const toggleRightPanel = useUiStore((state) => state.toggleRightPanel);
+  const toggleNavigator = useUiStore((state) => state.toggleNavigator);
   const canvas = useEditorStore((state) => state.canvas);
   const clipboard = useEditorStore((state) => state.clipboard);
   const setClipboard = useEditorStore((state) => state.setClipboard);
@@ -128,6 +129,7 @@ export default function CommandPalette() {
       { id: 'delete', label: t('delete'), keywords: 'remove delete', shortcut: shortcutHint(shortcutBindings, 'delete') || undefined, disabled: !canvas || selectionCount === 0, perform: () => { if (canvas) deleteSelected(canvas, pushHistory); } },
       { id: 'toggle-tools', label: t('toggleToolsPanel'), keywords: 'panel sidebar tools', perform: toggleLeftPanel },
       { id: 'toggle-properties', label: t('togglePropertiesPanel'), keywords: 'panel sidebar properties layers', perform: toggleRightPanel },
+      { id: 'toggle-navigator', label: t('toggleNavigatorCommand'), keywords: 'navigator minimap overview ナビゲーター ミニマップ', shortcut: shortcutHint(shortcutBindings, 'toggleNavigator') || undefined, perform: toggleNavigator },
       { id: 'toggle-grid', label: t('toggleGridCommand'), keywords: 'grid view', shortcut: shortcutHint(shortcutBindings, 'toggleGrid') || undefined, perform: toggleGrid },
       { id: 'toggle-grid-snap', label: t('toggleGridSnapCommand'), keywords: 'grid snap', shortcut: shortcutHint(shortcutBindings, 'toggleSnap') || undefined, perform: toggleSnap },
       { id: 'toggle-object-snap', label: t('snapToObjects'), keywords: 'osnap object endpoint midpoint', perform: toggleSnapToObjects },
@@ -222,7 +224,7 @@ export default function CommandPalette() {
         perform: () => setActiveTool(tool.tool),
       })),
     ];
-  }, [shortcutBindings, canFillet, canvas, clipboard, drawingMode, historyIndex, historyLength, isRestoring, pushHistory, redo, selectionCount, setActiveTool, setClipboard, showToast, t, toggleGrid, toggleLeftPanel, toggleOrtho, toggleRightPanel, toggleRulers, toggleSnap, toggleSnapToObjects, toggleTheme, undo]);
+  }, [shortcutBindings, canFillet, canvas, clipboard, drawingMode, historyIndex, historyLength, isRestoring, pushHistory, redo, selectionCount, setActiveTool, setClipboard, showToast, t, toggleGrid, toggleLeftPanel, toggleNavigator, toggleOrtho, toggleRightPanel, toggleRulers, toggleSnap, toggleSnapToObjects, toggleTheme, undo]);
 
   const filtered = useMemo(() => {
     const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);

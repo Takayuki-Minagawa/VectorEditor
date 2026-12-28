@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import * as fabric from 'fabric';
 import { useEditorStore } from '../store/useEditorStore';
 import { useShortcutStore } from '../store/useShortcutStore';
+import { useUiStore } from '../store/useUiStore';
 import {
   deleteSelected,
   duplicateActive,
@@ -103,6 +104,9 @@ export function useKeyboardShortcuts() {
             break;
           case 'toggleRulers':
             useEditorStore.getState().toggleRulers();
+            break;
+          case 'toggleNavigator':
+            useUiStore.getState().toggleNavigator();
             break;
         }
         return;

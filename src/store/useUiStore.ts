@@ -20,6 +20,8 @@ const CURRENT_PROJECT_KEY = 'vectoreditor-current-project-v1';
 interface StoredLayout {
   leftPanelOpen: boolean;
   rightPanelOpen: boolean;
+  /** The navigator (minimap) overlay; hidden until the user turns it on. */
+  navigatorOpen: boolean;
 }
 
 function loadLayout(): StoredLayout {
@@ -27,6 +29,7 @@ function loadLayout(): StoredLayout {
   return {
     leftPanelOpen: parsed?.leftPanelOpen !== false,
     rightPanelOpen: parsed?.rightPanelOpen !== false,
+    navigatorOpen: parsed?.navigatorOpen === true,
   };
 }
 
@@ -54,6 +57,19 @@ interface UiStore extends StoredLayout {
   setCurrentProjectId: (id: string | null) => void;
   toggleLeftPanel: () => void;
   toggleRightPanel: () => void;
+  setNavigatorOpen: (open: boolean) => void;
+  toggleNavigator: () => void;
+}
+
+function updateLayout(state: StoredLayout, change: Partial<StoredLayout>): StoredLayout {
+  const layout: StoredLayout = {
+    leftPanelOpen: state.leftPanelOpen,
+    rightPanelOpen: state.rightPanelOpen,
+    navigatorOpen: state.navigatorOpen,
+    ...change,
+  };
+  saveLayout(layout);
+  return layout;
 }
 
 const initialLayout = loadLayout();
@@ -78,14 +94,8 @@ export const useUiStore = create<UiStore>((set) => ({
     saveCurrentProjectId(currentProjectId);
     set({ currentProjectId });
   },
-  toggleLeftPanel: () => set((state) => {
-    const layout = { leftPanelOpen: !state.leftPanelOpen, rightPanelOpen: state.rightPanelOpen };
-    saveLayout(layout);
-    return layout;
-  }),
-  toggleRightPanel: () => set((state) => {
-    const layout = { leftPanelOpen: state.leftPanelOpen, rightPanelOpen: !state.rightPanelOpen };
-    saveLayout(layout);
-    return layout;
-  }),
+  toggleLeftPanel: () => set((state) => updateLayout(state, { leftPanelOpen: !state.leftPanelOpen })),
+  toggleRightPanel: () => set((state) => updateLayout(state, { rightPanelOpen: !state.rightPanelOpen })),
+  setNavigatorOpen: (navigatorOpen) => set((state) => updateLayout(state, { navigatorOpen })),
+  toggleNavigator: () => set((state) => updateLayout(state, { navigatorOpen: !state.navigatorOpen })),
 }));

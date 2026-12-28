@@ -3,6 +3,7 @@ import { useEffect, useRef, useCallback, useState } from 'react';
 import * as fabric from 'fabric';
 import { useEditorStore } from '../store/useEditorStore';
 import { useUiStore } from '../store/useUiStore';
+import Navigator from './Navigator';
 import { useI18n } from '../i18n/useI18n';
 import { mmToUnit, unitToMm, formatReal } from '../types';
 import type { ToolType } from '../types';
@@ -82,6 +83,7 @@ export default function Canvas() {
   const [measureResult, setMeasureResult] = useState<MeasureResult | null>(null);
   // Wrapper element exposed as state so rulers receive it without reading a ref during render
   const [wrapperEl, setWrapperEl] = useState<HTMLDivElement | null>(null);
+  const navigatorOpen = useUiStore((s) => s.navigatorOpen);
   const setWrapperRef = useCallback((el: HTMLDivElement | null) => {
     wrapperRef.current = el;
     setWrapperEl(el);
@@ -904,6 +906,7 @@ export default function Canvas() {
   const isCadMode = drawingMode === 'cad';
 
   return (
+    <div className="canvas-area">
     <div className={`canvas-wrapper ${isCadMode ? 'cad-mode' : ''}`} ref={setWrapperRef}>
       {showRulers && (
         <>
@@ -963,6 +966,15 @@ export default function Canvas() {
       {measureResult && (
         <MeasurePopup result={measureResult} onClose={() => setMeasureResult(null)} />
       )}
+    </div>
+    {navigatorOpen && (
+      <Navigator
+        canvas={storeCanvas}
+        wrapper={wrapperEl}
+        viewport={viewport}
+        onViewportChange={notifyViewportChange}
+      />
+    )}
     </div>
   );
 }

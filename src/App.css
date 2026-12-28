@@ -256,8 +256,74 @@
 }
 
 /* ===== Canvas Wrapper (Center) ===== */
+.canvas-area {
+  flex: 1;
+  display: flex;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.navigator {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  z-index: 20;
+  border: 1px solid #c8c8c8;
+  border-radius: 6px;
+  background: #f4f4f4;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+  user-select: none;
+}
+
+.navigator-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 2px 8px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #666;
+}
+
+.navigator-close {
+  border: none;
+  background: transparent;
+  color: #888;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 2px 4px;
+}
+
+.navigator-close:hover {
+  color: #333;
+}
+
+.navigator-map {
+  display: block;
+  background: #dcdcdc;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+[data-theme='dark'] .navigator {
+  border-color: #555;
+  background: #2a2a2a;
+}
+
+[data-theme='dark'] .navigator-header {
+  color: #bbb;
+}
+
+[data-theme='dark'] .navigator-map {
+  background: #3a3a3a;
+}
+
 .canvas-wrapper {
   flex: 1;
+  min-width: 0;
   overflow: auto;
   display: flex;
   align-items: center;
