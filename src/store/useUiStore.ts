@@ -6,6 +6,13 @@ import {
   safeSetItem,
   safeSetJson,
 } from '../utils/safeStorage';
+import type { CadSnapKind } from '../utils/cadSnapping';
+import {
+  DEFAULT_OSNAP_KINDS,
+  loadOsnapKinds,
+  saveOsnapKinds,
+  toggleOsnapKind as toggleKind,
+} from '../utils/osnapSettings';
 
 const STORAGE_KEY = 'vectoreditor-layout-v1';
 const CURRENT_PROJECT_KEY = 'vectoreditor-current-project-v1';
@@ -39,6 +46,10 @@ function saveCurrentProjectId(id: string | null): void {
 interface UiStore extends StoredLayout {
   commandPaletteOpen: boolean;
   currentProjectId: string | null;
+  /** Enabled CAD object-snap kinds (a per-browser preference). */
+  osnapKinds: CadSnapKind[];
+  toggleOsnapKind: (kind: CadSnapKind) => void;
+  resetOsnapKinds: () => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setCurrentProjectId: (id: string | null) => void;
   toggleLeftPanel: () => void;
@@ -51,6 +62,17 @@ export const useUiStore = create<UiStore>((set) => ({
   ...initialLayout,
   commandPaletteOpen: false,
   currentProjectId: loadCurrentProjectId(),
+  osnapKinds: loadOsnapKinds(),
+  toggleOsnapKind: (kind) => set((state) => {
+    const osnapKinds = toggleKind(state.osnapKinds, kind);
+    saveOsnapKinds(osnapKinds);
+    return { osnapKinds };
+  }),
+  resetOsnapKinds: () => {
+    const osnapKinds = [...DEFAULT_OSNAP_KINDS];
+    saveOsnapKinds(osnapKinds);
+    set({ osnapKinds });
+  },
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   setCurrentProjectId: (currentProjectId) => {
     saveCurrentProjectId(currentProjectId);

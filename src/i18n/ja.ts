@@ -620,6 +620,18 @@ const ja = {
   // Smart guides
   snapToObjects: 'オブジェクトスナップ',
   snapToObjectsOn: 'Objスナップ ON',
+  osnap: 'OSNAP',
+  osnapSettings: 'CADオブジェクトスナップの種類',
+  osnapEndpoint: '端点',
+  osnapMidpoint: '中点',
+  osnapCenter: '中心',
+  osnapIntersection: '交点',
+  osnapQuadrant: '四半円点',
+  osnapPerpendicular: '垂線',
+  osnapTangent: '接線',
+  osnapNearest: '近接点',
+  osnapBasePointHint: '垂線・接線は線分の2点目以降で有効です。',
+  osnapReset: '初期設定に戻す',
 
   // Rulers & Guides
   rulers: 'ルーラー',

@@ -593,6 +593,18 @@ const en: Record<TranslationKeys, string> = {
 
   snapToObjects: 'Obj Snap',
   snapToObjectsOn: 'Obj Snap ON',
+  osnap: 'OSNAP',
+  osnapSettings: 'CAD object snap kinds',
+  osnapEndpoint: 'Endpoint',
+  osnapMidpoint: 'Midpoint',
+  osnapCenter: 'Center',
+  osnapIntersection: 'Intersection',
+  osnapQuadrant: 'Quadrant',
+  osnapPerpendicular: 'Perpendicular',
+  osnapTangent: 'Tangent',
+  osnapNearest: 'Nearest',
+  osnapBasePointHint: 'Perpendicular and tangent apply from the second point of a segment.',
+  osnapReset: 'Reset to defaults',
 
   rulers: 'Rulers',
   guides: 'Guides',

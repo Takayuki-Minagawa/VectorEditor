@@ -890,6 +890,56 @@
   font-weight: 600;
 }
 
+.osnap-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.osnap-menu-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 190px;
+  padding: 8px 10px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  font-size: 11px;
+  color: #333;
+}
+
+.osnap-menu-title {
+  font-weight: 600;
+}
+
+.osnap-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.osnap-menu-hint {
+  max-width: 200px;
+  color: #777;
+  font-size: 10px;
+}
+
+[data-theme='dark'] .osnap-menu-panel {
+  border-color: #555;
+  background: #2a2a2a;
+  color: #ddd;
+}
+
+[data-theme='dark'] .osnap-menu-hint {
+  color: #999;
+}
+
 /* ===== Drawing Mode Toggle ===== */
 .status-mode-btn {
   padding: 2px 8px;

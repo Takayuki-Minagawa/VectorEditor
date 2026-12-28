@@ -2,6 +2,7 @@ import { initializeObjectLayer } from '../utils/cadLayers';
 import { useEffect, useRef, useCallback, useState } from 'react';
 import * as fabric from 'fabric';
 import { useEditorStore } from '../store/useEditorStore';
+import { useUiStore } from '../store/useUiStore';
 import { useI18n } from '../i18n/useI18n';
 import { mmToUnit, unitToMm, formatReal } from '../types';
 import type { ToolType } from '../types';
@@ -19,7 +20,7 @@ import {
   type ShapeSemanticOptions,
 } from '../utils/shapeFactory';
 import { useCadViewport } from '../hooks/useCadViewport';
-import { useDrawingSession } from '../hooks/useDrawingSession';
+import { sessionSnapBasePoint, useDrawingSession } from '../hooks/useDrawingSession';
 import { useRafCursorPosition } from '../hooks/useRafCursorPosition';
 import { useAltDragClone } from '../hooks/useAltDragClone';
 import { useNodeEditTool } from '../hooks/useNodeEditTool';
@@ -143,9 +144,13 @@ export default function Canvas() {
     canvas: fabric.Canvas,
     rawPoint: { x: number; y: number },
     allowObjectSnap = true,
+    basePoint: { x: number; y: number } | null = null,
   ): { point: { x: number; y: number }; anchor: SemanticAnchor } => {
     if (drawingMode === 'cad' && allowObjectSnap) {
-      const candidate = findCadSnap(canvas.getObjects(), rawPoint, 10 / canvas.getZoom());
+      const candidate = findCadSnap(canvas.getObjects(), rawPoint, 10 / canvas.getZoom(), {
+        basePoint,
+        kinds: new Set(useUiStore.getState().osnapKinds),
+      });
       osnapMarker.current = candidate;
       if (candidate) {
         return { point: candidate.point, anchor: snapCandidateToAnchor(candidate) };
@@ -475,7 +480,12 @@ export default function Canvas() {
 
       if (activeTool === 'select' || activeTool === 'nodeEdit' || activeTool === 'pencil' || activeTool === 'calibrate' || activeTool === 'distanceMeasure' || activeTool === 'angleMeasure') return;
       const rawPointer = canvas.getScenePoint(opt.e);
-      const resolved = resolveDrawingPoint(canvas, rawPointer);
+      const resolved = resolveDrawingPoint(
+        canvas,
+        rawPointer,
+        true,
+        sessionSnapBasePoint(sessionRef.current),
+      );
       const pointer = resolved.point;
 
       if (activeTool === 'measure') {
@@ -590,7 +600,12 @@ export default function Canvas() {
         osnapMarker.current = null;
         return;
       }
-      let resolved = resolveDrawingPoint(canvas, cursorPoint);
+      let resolved = resolveDrawingPoint(
+        canvas,
+        cursorPoint,
+        true,
+        sessionSnapBasePoint(session),
+      );
 
       if (session.kind === 'polyline') {
         const preview = new fabric.Polyline([...session.points, resolved.point], {
@@ -674,7 +689,12 @@ export default function Canvas() {
         return;
       }
       if (session.kind === 'idle' || session.kind === 'polyline' || session.kind === 'placingLatex') return;
-      let resolved = resolveDrawingPoint(canvas, canvas.getScenePoint(opt.e));
+      let resolved = resolveDrawingPoint(
+        canvas,
+        canvas.getScenePoint(opt.e),
+        true,
+        sessionSnapBasePoint(session),
+      );
 
       if (session.kind === 'stretching') {
         finishSession();

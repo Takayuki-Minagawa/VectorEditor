@@ -66,6 +66,32 @@ export function drawOsnapMarker(
     ctx.lineTo(x + radius + 2, y);
     ctx.moveTo(x, y - radius - 2);
     ctx.lineTo(x, y + radius + 2);
+  } else if (marker.kind === 'quadrant') {
+    ctx.moveTo(x, y - radius - 1);
+    ctx.lineTo(x + radius + 1, y);
+    ctx.lineTo(x, y + radius + 1);
+    ctx.lineTo(x - radius - 1, y);
+    ctx.closePath();
+  } else if (marker.kind === 'perpendicular') {
+    // Right-angle symbol.
+    ctx.moveTo(x - radius, y - radius);
+    ctx.lineTo(x - radius, y + radius);
+    ctx.lineTo(x + radius, y + radius);
+    ctx.moveTo(x - radius, y);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x, y + radius);
+  } else if (marker.kind === 'tangent') {
+    // Circle touching a horizontal line.
+    ctx.arc(x, y + 1, radius - 1, 0, Math.PI * 2);
+    ctx.moveTo(x - radius - 1, y - radius + 1);
+    ctx.lineTo(x + radius + 1, y - radius + 1);
+  } else if (marker.kind === 'nearest') {
+    // Hourglass.
+    ctx.moveTo(x - radius, y - radius);
+    ctx.lineTo(x + radius, y - radius);
+    ctx.lineTo(x - radius, y + radius);
+    ctx.lineTo(x + radius, y + radius);
+    ctx.closePath();
   } else {
     ctx.moveTo(x - radius, y - radius);
     ctx.lineTo(x + radius, y + radius);

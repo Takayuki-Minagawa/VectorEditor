@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import * as fabric from 'fabric';
-import { useDrawingSession } from './useDrawingSession';
+import { sessionSnapBasePoint, useDrawingSession } from './useDrawingSession';
 
 describe('DrawingSession', () => {
   it('keeps a single preview outside the document object list and cleans up', () => {
@@ -49,5 +49,28 @@ describe('DrawingSession', () => {
       result.current.finishSession();
     });
     expect(result.current.sessionRef.current.kind).toBe('idle');
+  });
+});
+
+describe('sessionSnapBasePoint', () => {
+  it('uses the segment start for straight-line tools and measuring', () => {
+    const start = { x: 10, y: 20 };
+    expect(sessionSnapBasePoint({ kind: 'dragging', tool: 'line', start, preview: null })).toBe(start);
+    expect(sessionSnapBasePoint({ kind: 'dragging', tool: 'wall', start, preview: null })).toBe(start);
+    expect(sessionSnapBasePoint({ kind: 'measuring', start, preview: null })).toBe(start);
+  });
+
+  it('uses the last placed vertex of a polyline', () => {
+    const points = [{ x: 0, y: 0 }, { x: 5, y: 5 }];
+    expect(sessionSnapBasePoint({
+      kind: 'polyline', tool: 'polyline', points, anchors: [], preview: null,
+    })).toBe(points[1]);
+  });
+
+  it('has no base point for corner-dragged shapes or idle sessions', () => {
+    const start = { x: 10, y: 20 };
+    expect(sessionSnapBasePoint({ kind: 'dragging', tool: 'rect', start, preview: null })).toBeNull();
+    expect(sessionSnapBasePoint({ kind: 'stretching', start, preview: null })).toBeNull();
+    expect(sessionSnapBasePoint({ kind: 'idle', preview: null })).toBeNull();
   });
 });

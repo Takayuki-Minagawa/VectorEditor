@@ -7,7 +7,37 @@ import {
   SectionGeometryError,
 } from './sectionGeometry';
 
-export type CadSnapKind = 'endpoint' | 'midpoint' | 'center' | 'intersection';
+export type CadSnapKind =
+  | 'endpoint'
+  | 'midpoint'
+  | 'center'
+  | 'intersection'
+  | 'quadrant'
+  | 'perpendicular'
+  | 'tangent'
+  | 'nearest';
+
+/** Every snap kind, in the order the settings UI lists them. */
+export const CAD_SNAP_KINDS: readonly CadSnapKind[] = [
+  'endpoint',
+  'midpoint',
+  'center',
+  'intersection',
+  'quadrant',
+  'perpendicular',
+  'tangent',
+  'nearest',
+];
+
+export interface CadSnapOptions {
+  /**
+   * Start of the segment being drawn. Perpendicular and tangent snaps are
+   * relative to it and are skipped while no base point exists.
+   */
+  basePoint?: { x: number; y: number } | null;
+  /** Enabled snap kinds. Every kind is enabled when omitted. */
+  kinds?: ReadonlySet<CadSnapKind>;
+}
 
 export interface CadSnapCandidate {
   point: { x: number; y: number };
@@ -23,9 +53,17 @@ interface Segment {
   object: fabric.FabricObject;
 }
 
+/** A full circle in document coordinates (uniformly scaled, unskewed). */
+interface SnapCircle {
+  center: { x: number; y: number };
+  radius: number;
+  object: fabric.FabricObject;
+}
+
 interface ObjectSnapGeometry {
   candidates: CadSnapCandidate[];
   segments: Segment[];
+  circles?: SnapCircle[];
 }
 
 const EPSILON = 1e-8;
@@ -178,6 +216,63 @@ function sectionProfileGeometry(object: fabric.FabricObject): ObjectSnapGeometry
   return { candidates, segments };
 }
 
+function isFullCircle(circle: fabric.Circle): boolean {
+  const sweep = Math.abs((circle.endAngle ?? 360) - (circle.startAngle ?? 0));
+  return sweep >= 360 - EPSILON;
+}
+
+/**
+ * Center and quadrant points for circles and ellipses. A circle whose
+ * transform is a similarity (uniform scale, no skew) also exposes its exact
+ * outline so nearest, perpendicular and tangent snaps can be solved.
+ */
+function roundGeometry(object: fabric.Circle | fabric.Ellipse): ObjectSnapGeometry {
+  const center = object.getCenterPoint();
+  const candidates: CadSnapCandidate[] = [{
+    point: { x: center.x, y: center.y },
+    kind: 'center',
+    objectId: objectIdOf(object),
+    anchor: 'center',
+  }];
+  const isCircle = object instanceof fabric.Circle;
+  if (isCircle && !isFullCircle(object)) return { candidates, segments: [] };
+
+  const rx = isCircle ? object.radius : (object as fabric.Ellipse).rx;
+  const ry = isCircle ? object.radius : (object as fabric.Ellipse).ry;
+  if (!(rx > EPSILON) || !(ry > EPSILON)) return { candidates, segments: [] };
+
+  const right = transformLocalPoint(object, rx, 0);
+  const bottom = transformLocalPoint(object, 0, ry);
+  const quadrants = [
+    right,
+    bottom,
+    transformLocalPoint(object, -rx, 0),
+    transformLocalPoint(object, 0, -ry),
+  ];
+  // Quadrant points are not associative anchors: they carry no anchor kind,
+  // so dimensions and connectors store them as plain coordinates.
+  quadrants.forEach((point) => {
+    candidates.push({ point, kind: 'quadrant' });
+  });
+
+  const circles: SnapCircle[] = [];
+  if (isCircle) {
+    const ux = right.x - center.x;
+    const uy = right.y - center.y;
+    const vx = bottom.x - center.x;
+    const vy = bottom.y - center.y;
+    const radiusU = Math.hypot(ux, uy);
+    const radiusV = Math.hypot(vx, vy);
+    const tolerance = 1e-6 * Math.max(radiusU, radiusV, 1);
+    const isSimilarity = Math.abs(radiusU - radiusV) <= tolerance
+      && Math.abs(ux * vx + uy * vy) <= tolerance * Math.max(radiusU, 1);
+    if (isSimilarity && radiusU > EPSILON) {
+      circles.push({ center: { x: center.x, y: center.y }, radius: radiusU, object });
+    }
+  }
+  return { candidates, segments: [], circles };
+}
+
 export function getObjectSnapGeometry(object: fabric.FabricObject): ObjectSnapGeometry {
   const metadata = getFabricMetadata(object);
   if (metadata.objectKind === 'sectionProfile' && metadata.sectionProfileData) {
@@ -210,16 +305,7 @@ export function getObjectSnapGeometry(object: fabric.FabricObject): ObjectSnapGe
   }
 
   if (object instanceof fabric.Circle || object instanceof fabric.Ellipse) {
-    const center = object.getCenterPoint();
-    return {
-      candidates: [{
-        point: center,
-        kind: 'center',
-        objectId: objectIdOf(object),
-        anchor: 'center',
-      }],
-      segments: [],
-    };
+    return roundGeometry(object);
   }
   return boxGeometry(object);
 }
@@ -256,39 +342,131 @@ const SNAP_KIND_PRIORITY: Record<CadSnapKind, number> = {
   intersection: 1,
   midpoint: 2,
   center: 3,
+  quadrant: 4,
+  perpendicular: 5,
+  tangent: 6,
+  nearest: 7,
 };
+
+type SnapPoint = { x: number; y: number };
+
+function closestPointOnSegment(segment: Segment, point: SnapPoint): SnapPoint | null {
+  const dx = segment.end.x - segment.start.x;
+  const dy = segment.end.y - segment.start.y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared < EPSILON) return null;
+  const t = Math.min(1, Math.max(0,
+    ((point.x - segment.start.x) * dx + (point.y - segment.start.y) * dy) / lengthSquared));
+  return { x: segment.start.x + t * dx, y: segment.start.y + t * dy };
+}
+
+/** Foot of the perpendicular from `base`, or null when it misses the segment. */
+function perpendicularFoot(segment: Segment, base: SnapPoint): SnapPoint | null {
+  const dx = segment.end.x - segment.start.x;
+  const dy = segment.end.y - segment.start.y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared < EPSILON) return null;
+  const t = ((base.x - segment.start.x) * dx + (base.y - segment.start.y) * dy) / lengthSquared;
+  if (t < -EPSILON || t > 1 + EPSILON) return null;
+  const foot = { x: segment.start.x + t * dx, y: segment.start.y + t * dy };
+  // A base point already on the line has no perpendicular direction.
+  if (distanceSquared(foot, base) < EPSILON) return null;
+  return foot;
+}
+
+/** Where the line through `from` and the center crosses the circle. */
+function radialCirclePoints(circle: SnapCircle, from: SnapPoint): SnapPoint[] {
+  const dx = from.x - circle.center.x;
+  const dy = from.y - circle.center.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance < EPSILON) return [];
+  const ux = dx / distance;
+  const uy = dy / distance;
+  return [
+    { x: circle.center.x + ux * circle.radius, y: circle.center.y + uy * circle.radius },
+    { x: circle.center.x - ux * circle.radius, y: circle.center.y - uy * circle.radius },
+  ];
+}
+
+/** Tangent points of the two lines from `base`; none when it is not outside. */
+function tangentCirclePoints(circle: SnapCircle, base: SnapPoint): SnapPoint[] {
+  const dx = base.x - circle.center.x;
+  const dy = base.y - circle.center.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance <= circle.radius + EPSILON) return [];
+  const baseAngle = Math.atan2(dy, dx);
+  const offset = Math.acos(circle.radius / distance);
+  return [baseAngle + offset, baseAngle - offset].map((angle) => ({
+    x: circle.center.x + Math.cos(angle) * circle.radius,
+    y: circle.center.y + Math.sin(angle) * circle.radius,
+  }));
+}
 
 export function findCadSnap(
   objects: readonly fabric.FabricObject[],
   pointer: { x: number; y: number },
   thresholdScene: number,
+  options: CadSnapOptions = {},
 ): CadSnapCandidate | null {
   if (!Number.isFinite(thresholdScene) || thresholdScene <= 0) return null;
+  const enabled = (kind: CadSnapKind): boolean => options.kinds?.has(kind) ?? true;
+  const maxDistanceSquared = thresholdScene * thresholdScene;
+  const inRange = (point: SnapPoint): boolean =>
+    distanceSquared(point, pointer) <= maxDistanceSquared;
+
   const geometries = objects
     .filter((object) => object.visible !== false)
     .map((object) => getObjectSnapGeometry(object));
-  const candidates = geometries.flatMap((geometry) => geometry.candidates);
-  const segments = geometries.flatMap((geometry) => geometry.segments)
-    .slice(0, MAX_INTERSECTION_SEGMENTS);
+  const candidates = geometries
+    .flatMap((geometry) => geometry.candidates)
+    .filter((candidate) => enabled(candidate.kind));
+  const allSegments = geometries.flatMap((geometry) => geometry.segments);
+  const circles = geometries.flatMap((geometry) => geometry.circles ?? []);
 
-  for (let left = 0; left < segments.length; left += 1) {
-    for (let right = left + 1; right < segments.length; right += 1) {
-      const a = segments[left];
-      const b = segments[right];
-      if (a.object === b.object) continue;
-      const point = segmentIntersection(a, b);
-      if (point && distanceSquared(point, pointer) <= thresholdScene * thresholdScene) {
-        candidates.push({ point, kind: 'intersection' });
+  if (enabled('intersection')) {
+    const segments = allSegments.slice(0, MAX_INTERSECTION_SEGMENTS);
+    for (let left = 0; left < segments.length; left += 1) {
+      for (let right = left + 1; right < segments.length; right += 1) {
+        const a = segments[left];
+        const b = segments[right];
+        if (a.object === b.object) continue;
+        const point = segmentIntersection(a, b);
+        if (point && inRange(point)) {
+          candidates.push({ point, kind: 'intersection' });
+        }
       }
     }
   }
 
-  const maxDistanceSquared = thresholdScene * thresholdScene;
+  const basePoint = options.basePoint
+    && Number.isFinite(options.basePoint.x)
+    && Number.isFinite(options.basePoint.y)
+    ? options.basePoint
+    : null;
+  if (basePoint && enabled('perpendicular')) {
+    for (const segment of allSegments) {
+      const foot = perpendicularFoot(segment, basePoint);
+      if (foot && inRange(foot)) candidates.push({ point: foot, kind: 'perpendicular' });
+    }
+    for (const circle of circles) {
+      for (const point of radialCirclePoints(circle, basePoint)) {
+        if (inRange(point)) candidates.push({ point, kind: 'perpendicular' });
+      }
+    }
+  }
+  if (basePoint && enabled('tangent')) {
+    for (const circle of circles) {
+      for (const point of tangentCirclePoints(circle, basePoint)) {
+        if (inRange(point)) candidates.push({ point, kind: 'tangent' });
+      }
+    }
+  }
+
   let best: CadSnapCandidate | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
-  for (const candidate of candidates) {
+  const consider = (candidate: CadSnapCandidate): void => {
     const distance = distanceSquared(candidate.point, pointer);
-    if (distance > maxDistanceSquared) continue;
+    if (distance > maxDistanceSquared) return;
     if (
       distance < bestDistance - EPSILON
       || (
@@ -300,6 +478,19 @@ export function findCadSnap(
       best = candidate;
       bestDistance = distance;
     }
+  };
+  candidates.forEach(consider);
+  if (best || !enabled('nearest')) return best;
+
+  // The nearest point always lies under the pointer, so it would shadow every
+  // exact snap. It is only a fallback when no other candidate is in range.
+  for (const segment of allSegments) {
+    const point = closestPointOnSegment(segment, pointer);
+    if (point) consider({ point, kind: 'nearest' });
+  }
+  for (const circle of circles) {
+    const [point] = radialCirclePoints(circle, pointer);
+    if (point) consider({ point, kind: 'nearest' });
   }
   return best;
 }
