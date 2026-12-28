@@ -229,12 +229,11 @@ CI runs lint, type checking, unit tests, production dependency auditing, build, 
 src/
   components/
     Canvas.tsx             Fabric canvas lifecycle and interaction bridge
-    TraceDialog.tsx        Image input, trace controls, preview, and insertion
+    TraceDialog.tsx        Image input and insertion; composes TracePreview and TraceOptionsForm
     ExportDialog.tsx       Unified SVG/PNG/PDF/DXF export UI
     ProjectManager.tsx     Named projects and version snapshots
     SymbolLibrary.tsx      Browser-local reusable assets
     CommandPalette.tsx     Ctrl/⌘+K action search
-    TraceDialog.tsx        Vectorization dialog (with TracePreview and TraceOptionsForm)
     Navigator.tsx          Overview (minimap) with click/drag view movement
     OsnapMenu.tsx          CAD object-snap kind menu
     ShortcutHelp.tsx       Shortcut list and binding editor
