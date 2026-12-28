@@ -229,7 +229,7 @@ CI runs lint, type checking, unit tests, production dependency auditing, build, 
 src/
   components/
     Canvas.tsx             Fabric canvas lifecycle and interaction bridge
-    TraceDialog.tsx        Image input, trace controls, preview, and insertion
+    TraceDialog.tsx        Image input and insertion; composes TracePreview and TraceOptionsForm
     ExportDialog.tsx       Unified SVG/PNG/PDF/DXF export UI
     ProjectManager.tsx     Named projects and version snapshots
     SymbolLibrary.tsx      Browser-local reusable assets
@@ -248,6 +248,7 @@ src/
     tools.ts               Exhaustive tool registry and metadata
   hooks/
     useDrawingSession.ts   Drawing-session state and preview cleanup
+    useTraceSession.ts     Trace dialog source image, options, and debounced Worker job
     useCadViewport.ts      CAD pan/zoom/grid and viewport publication
     useAutoSave.ts         Timed auto-save and legacy migration
   services/
