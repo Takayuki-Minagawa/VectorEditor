@@ -50,7 +50,7 @@ describe('Navigator', () => {
         onViewportChange={onViewportChange}
       />,
     );
-    const map = screen.getByRole('img');
+    const map = screen.getByRole('application');
     vi.spyOn(map, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 200, 140));
     return { map, onViewportChange };
   }
@@ -143,6 +143,80 @@ describe('Navigator', () => {
     const corner = ctx.getImageData(Math.round(198.5 * ratio), Math.round(138.5 * ratio), 1, 1).data;
     expect(corner[3]).toBeGreaterThan(0);
     expect(corner[2]).toBeGreaterThan(corner[0]);
+  });
+
+  it('steps the CAD view with the arrow keys without reaching the editor shortcuts', () => {
+    useEditorStore.setState({ drawingMode: 'cad' });
+    canvas.setViewportTransform([2, 0, 0, 2, 0, 0]);
+    const windowKeys = vi.fn();
+    window.addEventListener('keydown', windowKeys);
+    const { map, onViewportChange } = renderNavigator();
+
+    // 1000×500 at zoom 2 shows 500×250 scene units centred on (250, 125).
+    fireEvent.keyDown(map, { key: 'ArrowRight' });
+    expect(300 * 2 + canvas.viewportTransform[4]).toBeCloseTo(500);
+    expect(125 * 2 + canvas.viewportTransform[5]).toBeCloseTo(250);
+    fireEvent.keyDown(map, { key: 'ArrowDown', shiftKey: true });
+    expect(250 * 2 + canvas.viewportTransform[5]).toBeCloseTo(250);
+    expect(onViewportChange).toHaveBeenCalledTimes(2);
+    expect(windowKeys).not.toHaveBeenCalled();
+
+    // Other keys are left to the editor.
+    fireEvent.keyDown(map, { key: 'a' });
+    expect(windowKeys).toHaveBeenCalledTimes(1);
+    expect(onViewportChange).toHaveBeenCalledTimes(2);
+    window.removeEventListener('keydown', windowKeys);
+  });
+
+  it('measures and centres the view beside the rulers', () => {
+    useEditorStore.setState({ drawingMode: 'cad' });
+    canvas.setViewportTransform([2, 0, 0, 2, 0, 0]);
+    render(
+      <Navigator
+        canvas={canvas}
+        wrapper={wrapper}
+        viewport={viewport}
+        onViewportChange={vi.fn()}
+        rulerInset={20}
+      />,
+    );
+    const map = screen.getByRole('application');
+    vi.spyOn(map, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 200, 140));
+    fireEvent.pointerDown(map, { button: 0, clientX: 100, clientY: 70, pointerId: 1 });
+    // The free area is 980×480 starting at (20, 20), so its centre is (510, 260).
+    expect(400 * 2 + canvas.viewportTransform[4]).toBeCloseTo(510);
+    expect(300 * 2 + canvas.viewportTransform[5]).toBeCloseTo(260);
+  });
+
+  it('repaints without redrawing the scene while only the view moves', () => {
+    vi.useFakeTimers();
+    try {
+      useEditorStore.setState({ drawingMode: 'cad' });
+      const shape = new fabric.Rect({ left: 100, top: 100, width: 50, height: 50, strokeWidth: 0 });
+      canvas.add(shape);
+      canvas.renderAll();
+      renderNavigator();
+      vi.advanceTimersByTime(2000);
+      const drawObject = vi.spyOn(shape, 'drawObject');
+
+      // Panning: the outline follows at once, the scene waits until it settles.
+      canvas.setViewportTransform([1, 0, 0, 1, -30, 0]);
+      canvas.renderAll();
+      canvas.setViewportTransform([1, 0, 0, 1, -60, 0]);
+      canvas.renderAll();
+      vi.advanceTimersByTime(200);
+      expect(drawObject).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(400);
+      expect(drawObject).toHaveBeenCalledTimes(1);
+
+      // A change of the scene itself is redrawn after the short delay.
+      shape.set({ left: 300 });
+      canvas.renderAll();
+      vi.advanceTimersByTime(100);
+      expect(drawObject).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('closes from its header button and remembers the choice', () => {

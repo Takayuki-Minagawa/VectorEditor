@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import type * as fabric from 'fabric';
 import type { CanvasViewportSnapshot } from '../hooks/useCadViewport';
 import { useI18n } from '../i18n/useI18n';
@@ -10,11 +10,16 @@ import {
   fitNavigator,
   navigatorExtent,
   navigatorToScene,
-  panToCenter,
+  insetLeftTop,
+  navigatorRedrawDelay,
+  panToViewCenter,
   sceneRectToNavigator,
   scrollDeltaToCenter,
+  steppedViewCenter,
   visibleSceneRect,
   type NavigatorFit,
+  type NavigatorStepKey,
+  type NavPoint,
   type NavRect,
   type ViewportInput,
 } from '../utils/navigatorGeometry';
@@ -22,6 +27,11 @@ import {
 const WIDTH = 200;
 const HEIGHT = 140;
 const REDRAW_DELAY_MS = 80;
+/** Upper bound of the redraw delay when the scene is slow to render. */
+const MAX_REDRAW_DELAY_MS = 1000;
+/** Quiet time after the view last moved before the scene is redrawn. */
+const VIEW_SETTLE_DELAY_MS = 250;
+const STEP_KEYS: readonly string[] = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 /** Above this count objects are drawn as boxes to keep redraws cheap. */
 const MAX_DETAILED_OBJECTS = 400;
 /** Smallest size of the view outline, so it never disappears. */
@@ -72,6 +82,8 @@ interface NavigatorProps {
   /** Changes whenever the main viewport pans, zooms or resizes. */
   viewport: CanvasViewportSnapshot;
   onViewportChange: () => void;
+  /** Width of the ruler strips covering the wrapper's left and top edges. */
+  rulerInset?: number;
 }
 
 function clientRect(element: Element): NavRect {
@@ -79,10 +91,12 @@ function clientRect(element: Element): NavRect {
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
 }
 
-function viewportInput(canvas: fabric.Canvas, wrapper: HTMLElement): ViewportInput {
+function viewportInput(canvas: fabric.Canvas, wrapper: HTMLElement, rulerInset: number): ViewportInput {
   const transform = canvas.viewportTransform;
   return {
-    wrapper: clientRect(wrapper),
+    // The rulers cover the wrapper's left and top edges, so the usable view
+    // starts beside them.
+    wrapper: insetLeftTop(clientRect(wrapper), rulerInset),
     canvas: clientRect(canvas.lowerCanvasEl),
     zoom: canvas.getZoom(),
     panX: transform?.[4] ?? 0,
@@ -94,7 +108,9 @@ function viewportInput(canvas: fabric.Canvas, wrapper: HTMLElement): ViewportInp
  * Overview of the whole page or drawing with the visible region outlined.
  * Clicking or dragging in it moves the main view.
  */
-export default function Navigator({ canvas, wrapper, viewport, onViewportChange }: NavigatorProps) {
+export default function Navigator({
+  canvas, wrapper, viewport, onViewportChange, rulerInset = 0,
+}: NavigatorProps) {
   const t = useI18n((s) => s.t);
   const drawingMode = useEditorStore((s) => s.drawingMode);
   const canvasWidth = useEditorStore((s) => s.canvasWidth);
@@ -108,6 +124,8 @@ export default function Navigator({ canvas, wrapper, viewport, onViewportChange 
   /** Off-screen copy of the scene, so moving the view repaints cheaply. */
   const layerRef = useRef<HTMLCanvasElement | null>(null);
   const dragging = useRef(false);
+  /** Duration of the last scene render, used to pace the next one. */
+  const lastDrawMs = useRef(0);
   const isCad = drawingMode === 'cad';
 
   const paint = useCallback(() => {
@@ -125,7 +143,7 @@ export default function Navigator({ canvas, wrapper, viewport, onViewportChange 
     ctx.clearRect(0, 0, map.width, map.height);
     if (layer.width > 0 && layer.height > 0) ctx.drawImage(layer, 0, 0);
 
-    const visible = visibleSceneRect(viewportInput(canvas, wrapper));
+    const visible = visibleSceneRect(viewportInput(canvas, wrapper, rulerInset));
     if (!visible) return;
     const ratio = map.width / WIDTH;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -136,11 +154,12 @@ export default function Navigator({ canvas, wrapper, viewport, onViewportChange 
     ctx.lineWidth = 1.5;
     ctx.fillRect(box.left, box.top, box.width, box.height);
     ctx.strokeRect(box.left, box.top, box.width, box.height);
-  }, [canvas, wrapper]);
+  }, [canvas, rulerInset, wrapper]);
 
   /** Renders the scene into the off-screen layer, then repaints the map. */
   const draw = useCallback(() => {
     if (!canvas || !wrapper || !canvas.lowerCanvasEl) return;
+    const started = performance.now();
     const ratio = window.devicePixelRatio || 1;
     const layer = sizedLayer(layerRef.current, ratio);
     layerRef.current = layer;
@@ -191,67 +210,108 @@ export default function Navigator({ canvas, wrapper, viewport, onViewportChange 
       drawBox(bounds[index]);
     });
     ctx.restore();
+    lastDrawMs.current = performance.now() - started;
     paint();
   }, [backgroundColor, cadHeight, cadWidth, canvas, canvasHeight, canvasWidth, isCad, paint, wrapper]);
 
   // Redraws are coalesced: the main canvas renders far more often (every
-  // pointer move while dragging) than the overview needs to follow.
+  // pointer move while dragging) than the overview needs to follow, and a
+  // scene that is slow to draw is redrawn less often still.
   const timer = useRef<number | null>(null);
   const scheduleDraw = useCallback(() => {
     if (timer.current !== null) return;
     timer.current = window.setTimeout(() => {
       timer.current = null;
       draw();
-    }, REDRAW_DELAY_MS);
+    }, navigatorRedrawDelay(lastDrawMs.current, REDRAW_DELAY_MS, MAX_REDRAW_DELAY_MS));
   }, [draw]);
+
+  // Panning, zooming and scrolling move only the view outline, so they repaint
+  // the cached scene at once and redraw it a single time when they stop.
+  const settleTimer = useRef<number | null>(null);
+  const followView = useCallback(() => {
+    paint();
+    if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
+    settleTimer.current = window.setTimeout(() => {
+      settleTimer.current = null;
+      scheduleDraw();
+    }, VIEW_SETTLE_DELAY_MS);
+  }, [paint, scheduleDraw]);
 
   useEffect(() => {
     draw();
     if (!canvas || !wrapper) return undefined;
-    const dispose = canvas.on('after:render', scheduleDraw);
-    wrapper.addEventListener('scroll', scheduleDraw, { passive: true });
+    const viewKey = () => `${canvas.viewportTransform.join(',')}|${canvas.width}x${canvas.height}`;
+    let lastViewKey = viewKey();
+    const dispose = canvas.on('after:render', () => {
+      const key = viewKey();
+      if (key === lastViewKey) {
+        scheduleDraw();
+        return;
+      }
+      lastViewKey = key;
+      followView();
+    });
+    wrapper.addEventListener('scroll', followView, { passive: true });
     window.addEventListener('resize', scheduleDraw);
     // Side panels and the header resize the wrapper without a window resize.
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleDraw);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(followView);
     observer?.observe(wrapper);
     if (canvas.lowerCanvasEl) observer?.observe(canvas.lowerCanvasEl);
     return () => {
       dispose();
       observer?.disconnect();
-      wrapper.removeEventListener('scroll', scheduleDraw);
+      wrapper.removeEventListener('scroll', followView);
       window.removeEventListener('resize', scheduleDraw);
-      if (timer.current !== null) {
-        window.clearTimeout(timer.current);
-        timer.current = null;
-      }
+      [timer, settleTimer].forEach((pending) => {
+        if (pending.current !== null) {
+          window.clearTimeout(pending.current);
+          pending.current = null;
+        }
+      });
     };
-  }, [canvas, draw, scheduleDraw, wrapper]);
+  }, [canvas, draw, followView, scheduleDraw, wrapper]);
 
   useEffect(() => {
-    scheduleDraw();
-  }, [scheduleDraw, viewport]);
+    followView();
+  }, [followView, viewport]);
 
-  const moveTo = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    const fit = fitRef.current;
-    if (!fit || !canvas || !wrapper || !canvas.lowerCanvasEl) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const point = navigatorToScene(
-      { x: event.clientX - rect.left, y: event.clientY - rect.top },
-      fit,
-    );
+  /** Moves the main view so that the scene `point` is at its centre. */
+  const centreOn = (point: NavPoint) => {
+    if (!canvas || !wrapper || !canvas.lowerCanvasEl) return;
+    const input = viewportInput(canvas, wrapper, rulerInset);
     if (isCad) {
-      const zoom = canvas.getZoom();
-      const { panX, panY } = panToCenter(point, zoom, canvas.width ?? 0, canvas.height ?? 0);
-      canvas.setViewportTransform([zoom, 0, 0, zoom, panX, panY]);
+      const { panX, panY } = panToViewCenter(point, input);
+      canvas.setViewportTransform([input.zoom, 0, 0, input.zoom, panX, panY]);
       canvas.requestRenderAll();
       onViewportChange();
     } else {
-      const { dx, dy } = scrollDeltaToCenter(point, viewportInput(canvas, wrapper));
+      const { dx, dy } = scrollDeltaToCenter(point, input);
       wrapper.scrollBy(dx, dy);
     }
-    // Only the view outline moves; the scene layer follows on the next
-    // coalesced redraw.
+    // Only the view outline moves; the scene layer is already drawn.
     paint();
+  };
+
+  const moveTo = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const fit = fitRef.current;
+    if (!fit) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    centreOn(navigatorToScene(
+      { x: event.clientX - rect.left, y: event.clientY - rect.top },
+      fit,
+    ));
+  };
+
+  // Arrow keys step the view (Shift for a larger step). The event stops here
+  // so the editor's own arrow keys do not also nudge the selection.
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLCanvasElement>) => {
+    if (!STEP_KEYS.includes(event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!canvas || !wrapper || !canvas.lowerCanvasEl) return;
+    const visible = visibleSceneRect(viewportInput(canvas, wrapper, rulerInset));
+    if (visible) centreOn(steppedViewCenter(visible, event.key as NavigatorStepKey, event.shiftKey));
   };
 
   const endDrag = () => {
@@ -276,9 +336,12 @@ export default function Navigator({ canvas, wrapper, viewport, onViewportChange 
         ref={mapRef}
         className="navigator-map"
         style={{ width: WIDTH, height: HEIGHT }}
-        role="img"
+        role="application"
+        tabIndex={0}
         aria-label={t('navigatorMapLabel')}
-        // Keeps keyboard focus (e.g. text being edited) on the main canvas.
+        onKeyDown={onKeyDown}
+        // Keeps keyboard focus (e.g. text being edited) on the main canvas;
+        // the map is focused with Tab.
         onMouseDown={(event) => event.preventDefault()}
         onPointerDown={(event) => {
           if (event.button !== 0) return;

@@ -705,7 +705,7 @@ const en: Record<TranslationKeys, string> = {
   toggleGridCommand: 'Toggle grid',
   navigator: 'Navigator',
   navigatorClose: 'Close navigator',
-  navigatorMapLabel: 'Overview of the whole drawing. Click or drag to move the view.',
+  navigatorMapLabel: 'Overview of the whole drawing. Click, drag, or use the arrow keys (Shift for larger steps) to move the view.',
   toggleNavigatorCommand: 'Toggle navigator (minimap)',
   toggleGridSnapCommand: 'Toggle grid snapping',
   projects: 'Projects',

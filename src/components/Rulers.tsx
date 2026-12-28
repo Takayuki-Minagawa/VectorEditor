@@ -2,9 +2,8 @@ import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import type * as fabric from 'fabric';
 import { useEditorStore } from '../store/useEditorStore';
 import type { CanvasViewportSnapshot } from '../hooks/useCadViewport';
-import { rulerPositionToScene, sceneToRulerPosition } from '../utils/rulerGeometry';
+import { RULER_SIZE, rulerPositionToScene, sceneToRulerPosition } from '../utils/rulerGeometry';
 
-const RULER_SIZE = 20;
 const TICK_COLOR = '#999';
 const LABEL_COLOR = '#666';
 
