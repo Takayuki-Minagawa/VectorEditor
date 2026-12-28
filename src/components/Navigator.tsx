@@ -33,6 +33,7 @@ const MAX_REDRAW_DELAY_MS = 1000;
 const SCENE_EVENTS = [
   'object:added', 'object:removed', 'object:modified',
   'object:moving', 'object:scaling', 'object:rotating', 'object:skewing',
+  'text:changed',
 ] as const;
 const STEP_KEYS: readonly string[] = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 /** Above this count objects are drawn as boxes to keep redraws cheap. */
@@ -293,6 +294,12 @@ export default function Navigator({
     } else {
       const { dx, dy } = scrollDeltaToCenter(point, input);
       wrapper.scrollBy(dx, dy);
+      if (rulerInset > 0) {
+        // Scrolling moves the rulers too, which changes the free area: settle
+        // on the centre of the area as it is after the scroll.
+        const rest = scrollDeltaToCenter(point, viewportInput(canvas, wrapper, rulerInset));
+        if (Math.abs(rest.dx) >= 0.5 || Math.abs(rest.dy) >= 0.5) wrapper.scrollBy(rest.dx, rest.dy);
+      }
     }
     // Only the view outline moves; the scene layer is already drawn.
     paint();
