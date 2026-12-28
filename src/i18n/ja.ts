@@ -735,7 +735,7 @@ const ja = {
   toggleGridCommand: 'グリッドを切り替え',
   navigator: 'ナビゲーター',
   navigatorClose: 'ナビゲーターを閉じる',
-  navigatorMapLabel: '図面全体の縮小表示。クリックまたはドラッグで表示位置を移動します。',
+  navigatorMapLabel: '図面全体の縮小表示。クリック、ドラッグ、または矢印キー（Shiftで大きく）で表示位置を移動します。',
   toggleNavigatorCommand: 'ナビゲーター（ミニマップ）を切り替え',
   toggleGridSnapCommand: 'グリッドスナップを切り替え',
   projects: 'プロジェクト',

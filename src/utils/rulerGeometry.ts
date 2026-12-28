@@ -1,3 +1,6 @@
+/** Thickness of the ruler strips along the top and left of the canvas area. */
+export const RULER_SIZE = 20;
+
 export function sceneToRulerPosition(
   scenePosition: number,
   zoom: number,

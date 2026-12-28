@@ -5,6 +5,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useUiStore } from '../store/useUiStore';
 import Navigator from './Navigator';
 import { scrollOffsetAfterZoom } from '../utils/navigatorGeometry';
+import { RULER_SIZE } from '../utils/rulerGeometry';
 import { useI18n } from '../i18n/useI18n';
 import { mmToUnit, unitToMm, formatReal } from '../types';
 import type { ToolType } from '../types';
@@ -989,6 +990,7 @@ export default function Canvas() {
         wrapper={wrapperEl}
         viewport={viewport}
         onViewportChange={notifyViewportChange}
+        rulerInset={showRulers ? RULER_SIZE : 0}
       />
     )}
     </div>

@@ -45,7 +45,7 @@ test('the navigator pans the CAD view, reaches outlying objects and persists', a
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('region', { name: 'Navigator' })).toHaveCount(0);
   await toggle.click();
-  const map = page.getByRole('region', { name: 'Navigator' }).getByRole('img');
+  const map = page.getByRole('region', { name: 'Navigator' }).getByRole('application');
   await expect(map).toBeVisible();
 
   // The overview spans x = 0..1600 (drawing area plus the far circle) and is
@@ -79,8 +79,19 @@ test('the navigator pans the CAD view, reaches outlying objects and persists', a
 
 test('the navigator scrolls a zoomed illustration page', async ({ page }) => {
   await open(page);
+  await page.locator('input[type=file][accept=".json"]').setInputFiles({
+    name: 'page.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({
+      version: 2, documentId: 'navigator-page', drawingMode: 'illustration',
+      canvas: { width: 800, height: 600, backgroundColor: '#ffffff' }, objects: { objects: [
+        { type: 'Rect', id: 'key-rect', name: 'Key rectangle', left: 300, top: 200, originX: 'left', originY: 'top', width: 120, height: 80, strokeWidth: 0, fill: '#4488cc' },
+      ] },
+    })),
+  });
+  await expect(page.locator('.layer-label').filter({ hasText: 'Key rectangle' })).toBeVisible();
   await page.locator('.status-bar').getByRole('button', { name: 'Navigator', exact: true }).click();
-  const map = page.getByRole('region', { name: 'Navigator' }).getByRole('img');
+  const map = page.getByRole('region', { name: 'Navigator' }).getByRole('application');
   for (let step = 0; step < 4; step += 1) {
     await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
   }
@@ -97,10 +108,52 @@ test('the navigator scrolls a zoomed illustration page', async ({ page }) => {
   expect(Math.abs(centred.x)).toBeLessThanOrEqual(2);
   expect(Math.abs(centred.y)).toBeLessThanOrEqual(2);
 
+  // Zooming out keeps the page point at the centre of the view as well.
+  const pageCentre = () => page.evaluate(() => {
+    const wrapper = document.querySelector('.canvas-wrapper')!;
+    const area = wrapper.getBoundingClientRect();
+    const sheet = wrapper.querySelector('canvas')!.getBoundingClientRect();
+    return {
+      x: (area.left + wrapper.clientWidth / 2 - sheet.left) / sheet.width,
+      y: (area.top + wrapper.clientHeight / 2 - sheet.top) / sheet.height,
+    };
+  });
+  await page.evaluate(() => document.querySelector('.canvas-wrapper')!.scrollBy(180, 120));
+  const beforeZoomOut = await pageCentre();
+  await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
+  const afterZoomOut = await pageCentre();
+  expect(Math.abs(afterZoomOut.x - beforeZoomOut.x)).toBeLessThan(0.01);
+  expect(Math.abs(afterZoomOut.y - beforeZoomOut.y)).toBeLessThan(0.01);
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+
+  // Arrow keys on the focused map step the view; the selected object is not
+  // nudged by the editor's own arrow keys.
+  const selectedLeftTop = () => page.evaluate(async () => {
+    const modulePath = '/VectorEditor/src/store/useEditorStore.ts';
+    const { useEditorStore } = await import(modulePath) as typeof import('../src/store/useEditorStore');
+    const active = useEditorStore.getState().canvas!.getActiveObject();
+    return active ? [active.left, active.top] : null;
+  });
+  await page.locator('.layer-label').filter({ hasText: 'Key rectangle' }).click();
+  const placed = await selectedLeftTop();
+  expect(placed).not.toBeNull();
+
+  const beforeKeys = await viewState(page);
+  await map.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(async () => (await viewState(page)).scrollTop).toBeLessThan(beforeKeys.scrollTop);
+  await page.keyboard.press('Shift+ArrowLeft');
+  await expect.poll(async () => (await viewState(page)).scrollLeft).toBeLessThan(beforeKeys.scrollLeft);
+  await page.keyboard.press('Control+ArrowRight');
+  expect(await selectedLeftTop()).toEqual(placed);
+
   const box = (await map.boundingBox())!;
   await page.mouse.click(box.x + box.width - 12, box.y + box.height - 8);
-  await expect.poll(async () => (await viewState(page)).scrollTop)
-    .toBeGreaterThan((centred.overflow + centred.y) / 2);
+  const overflow = await page.evaluate(() => {
+    const wrapper = document.querySelector('.canvas-wrapper')!;
+    return wrapper.scrollHeight - wrapper.clientHeight;
+  });
+  await expect.poll(async () => (await viewState(page)).scrollTop).toBeGreaterThan(overflow / 2);
   const bottomRight = await viewState(page);
   expect(bottomRight.scrollLeft).toBeGreaterThan(0);
   expect(bottomRight.transform[4]).toBe(0);

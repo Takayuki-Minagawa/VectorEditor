@@ -4,7 +4,10 @@ import {
   fitNavigator,
   navigatorExtent,
   navigatorToScene,
-  panToCenter,
+  insetLeftTop,
+  navigatorRedrawDelay,
+  panToViewCenter,
+  steppedViewCenter,
   sceneRectToNavigator,
   sceneToNavigator,
   scrollDeltaToCenter,
@@ -98,10 +101,25 @@ describe('visibleSceneRect', () => {
 });
 
 describe('centering', () => {
-  it('computes the pan that centres a scene point', () => {
-    const { panX, panY } = panToCenter({ x: 300, y: 200 }, 2, 1000, 500);
+  const cad = {
+    wrapper: { left: 50, top: 20, width: 1000, height: 500 },
+    canvas: { left: 50, top: 20, width: 1000, height: 500 },
+    zoom: 2, panX: 0, panY: 0,
+  };
+
+  it('computes the pan that centres a scene point in the wrapper', () => {
+    const { panX, panY } = panToViewCenter({ x: 300, y: 200 }, cad);
     expect(300 * 2 + panX).toBe(500);
     expect(200 * 2 + panY).toBe(250);
+  });
+
+  it('centres in the area left free by the rulers', () => {
+    const { panX, panY } = panToViewCenter(
+      { x: 300, y: 200 },
+      { ...cad, wrapper: insetLeftTop(cad.wrapper, 20) },
+    );
+    expect(300 * 2 + panX).toBe(510);
+    expect(200 * 2 + panY).toBe(260);
   });
 
   it('computes the scroll change that centres a scene point', () => {
@@ -154,5 +172,62 @@ describe('scrollOffsetAfterZoom', () => {
   it('leaves the offset alone for unusable input', () => {
     expect(scrollOffsetAfterZoom(40, 0, 800, 1, 2)).toBe(40);
     expect(scrollOffsetAfterZoom(40, 1000, 800, 0, 2)).toBe(40);
+  });
+});
+
+describe('insetLeftTop', () => {
+  it('removes a strip from the left and top only', () => {
+    expect(insetLeftTop({ left: 10, top: 5, width: 100, height: 60 }, 20))
+      .toEqual({ left: 30, top: 25, width: 80, height: 40 });
+    expect(insetLeftTop({ left: 10, top: 5, width: 100, height: 60 }, 0))
+      .toEqual({ left: 10, top: 5, width: 100, height: 60 });
+  });
+
+  it('insets each axis separately and ignores negative insets', () => {
+    expect(insetLeftTop({ left: 10, top: 5, width: 100, height: 60 }, 20, -180))
+      .toEqual({ left: 30, top: 5, width: 80, height: 60 });
+    expect(insetLeftTop({ left: 10, top: 5, width: 100, height: 60 }, -5, 8))
+      .toEqual({ left: 10, top: 13, width: 100, height: 52 });
+  });
+
+  it('never produces a negative size', () => {
+    expect(insetLeftTop({ left: 0, top: 0, width: 10, height: 30 }, 20))
+      .toEqual({ left: 10, top: 20, width: 0, height: 10 });
+  });
+
+  it('excludes the ruler strips from the visible scene region', () => {
+    const wrapper = { left: 0, top: 0, width: 1000, height: 500 };
+    expect(visibleSceneRect({
+      wrapper: insetLeftTop(wrapper, 20), canvas: wrapper, zoom: 2, panX: 0, panY: 0,
+    })).toEqual({ left: 10, top: 10, width: 490, height: 240 });
+  });
+});
+
+describe('steppedViewCenter', () => {
+  const visible = { left: 100, top: 200, width: 400, height: 300 };
+
+  it('moves a tenth of the visible size per arrow key', () => {
+    expect(steppedViewCenter(visible, 'ArrowRight')).toEqual({ x: 340, y: 350 });
+    expect(steppedViewCenter(visible, 'ArrowLeft')).toEqual({ x: 260, y: 350 });
+    expect(steppedViewCenter(visible, 'ArrowDown')).toEqual({ x: 300, y: 380 });
+    expect(steppedViewCenter(visible, 'ArrowUp')).toEqual({ x: 300, y: 320 });
+  });
+
+  it('moves half the visible size for a large step', () => {
+    expect(steppedViewCenter(visible, 'ArrowRight', true)).toEqual({ x: 500, y: 350 });
+    expect(steppedViewCenter(visible, 'ArrowUp', true)).toEqual({ x: 300, y: 200 });
+  });
+});
+
+describe('navigatorRedrawDelay', () => {
+  it('uses the base delay for cheap or unknown draws', () => {
+    expect(navigatorRedrawDelay(0, 80, 1000)).toBe(80);
+    expect(navigatorRedrawDelay(Number.NaN, 80, 1000)).toBe(80);
+    expect(navigatorRedrawDelay(5, 80, 1000)).toBe(80);
+  });
+
+  it('waits four times the draw time for heavy scenes, up to the maximum', () => {
+    expect(navigatorRedrawDelay(60, 80, 1000)).toBe(240);
+    expect(navigatorRedrawDelay(900, 80, 1000)).toBe(1000);
   });
 });

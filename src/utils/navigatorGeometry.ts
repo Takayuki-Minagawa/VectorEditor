@@ -116,14 +116,62 @@ export function visibleSceneRect(input: ViewportInput): NavRect | null {
   };
 }
 
-/** Pan offsets that place `point` at the centre of a `width` × `height` view. */
-export function panToCenter(
+/**
+ * Pan offsets that place `point` at the centre of the wrapper when the canvas
+ * pans through its viewport transform (CAD mode).
+ */
+export function panToViewCenter(
   point: NavPoint,
-  zoom: number,
-  width: number,
-  height: number,
+  input: ViewportInput,
 ): { panX: number; panY: number } {
-  return { panX: width / 2 - point.x * zoom, panY: height / 2 - point.y * zoom };
+  const { wrapper, canvas, zoom } = input;
+  return {
+    panX: wrapper.left + wrapper.width / 2 - canvas.left - point.x * zoom,
+    panY: wrapper.top + wrapper.height / 2 - canvas.top - point.y * zoom,
+  };
+}
+
+/**
+ * Shrinks a rectangle from its left and top edges, e.g. by the ruler strips.
+ * Negative insets (a strip scrolled out of view) count as none.
+ */
+export function insetLeftTop(rect: NavRect, insetLeft: number, insetTop = insetLeft): NavRect {
+  const left = Math.min(Math.max(0, insetLeft), rect.width);
+  const top = Math.min(Math.max(0, insetTop), rect.height);
+  return {
+    left: rect.left + left,
+    top: rect.top + top,
+    width: rect.width - left,
+    height: rect.height - top,
+  };
+}
+
+export type NavigatorStepKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
+
+/** Fractions of the visible size that one arrow key press moves the view. */
+export const NAVIGATOR_STEP = 0.1;
+export const NAVIGATOR_LARGE_STEP = 0.5;
+
+/** Centre of the view after one keyboard step from the `visible` region. */
+export function steppedViewCenter(visible: NavRect, key: NavigatorStepKey, large = false): NavPoint {
+  const fraction = large ? NAVIGATOR_LARGE_STEP : NAVIGATOR_STEP;
+  const centre = { x: visible.left + visible.width / 2, y: visible.top + visible.height / 2 };
+  switch (key) {
+    case 'ArrowLeft': return { x: centre.x - visible.width * fraction, y: centre.y };
+    case 'ArrowRight': return { x: centre.x + visible.width * fraction, y: centre.y };
+    case 'ArrowUp': return { x: centre.x, y: centre.y - visible.height * fraction };
+    default: return { x: centre.x, y: centre.y + visible.height * fraction };
+  }
+}
+
+/**
+ * Delay before the next overview redraw: the base delay, stretched so that
+ * rendering a heavy scene takes about a fifth of the time, until the
+ * maximum delay caps it.
+ */
+export function navigatorRedrawDelay(lastDrawMs: number, baseMs: number, maxMs: number): number {
+  if (!Number.isFinite(lastDrawMs) || lastDrawMs <= 0) return baseMs;
+  return Math.min(maxMs, Math.max(baseMs, Math.ceil(lastDrawMs * 4)));
 }
 
 /**
