@@ -168,6 +168,45 @@ describe('Navigator', () => {
     window.removeEventListener('keydown', windowKeys);
   });
 
+  it('keeps modified arrow keys away from the editor without moving the view', () => {
+    useEditorStore.setState({ drawingMode: 'cad' });
+    const windowKeys = vi.fn();
+    window.addEventListener('keydown', windowKeys);
+    const { map, onViewportChange } = renderNavigator();
+    fireEvent.keyDown(map, { key: 'ArrowRight', ctrlKey: true });
+    fireEvent.keyDown(map, { key: 'ArrowUp', altKey: true });
+    fireEvent.keyDown(map, { key: 'ArrowDown', metaKey: true });
+    expect(windowKeys).not.toHaveBeenCalled();
+    expect(onViewportChange).not.toHaveBeenCalled();
+    window.removeEventListener('keydown', windowKeys);
+  });
+
+  it('ignores rulers that a scrolled illustration has moved out of view', () => {
+    canvas.setViewportTransform([2, 0, 0, 2, 0, 0]);
+    vi.spyOn(canvas.lowerCanvasEl, 'getBoundingClientRect').mockReturnValue(rect(-300, -200, 1600, 1200));
+    Object.defineProperty(wrapper, 'scrollLeft', { value: 300, configurable: true });
+    Object.defineProperty(wrapper, 'scrollTop', { value: 8, configurable: true });
+    const scrollBy = vi.fn();
+    wrapper.scrollBy = scrollBy;
+    render(
+      <Navigator
+        canvas={canvas}
+        wrapper={wrapper}
+        viewport={viewport}
+        onViewportChange={vi.fn()}
+        rulerInset={20}
+      />,
+    );
+    const map = screen.getByRole('application');
+    vi.spyOn(map, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 200, 140));
+    fireEvent.pointerDown(map, { button: 0, clientX: 100, clientY: 70, pointerId: 1 });
+    // Page centre (400, 300) is at client (500, 400). Horizontally the ruler
+    // is gone, so the view centre is 500; vertically 12px of it remain, so
+    // the free area is 488px high and its centre is 12 + 244 = 256.
+    expect(scrollBy.mock.calls[0][0]).toBeCloseTo(0);
+    expect(scrollBy.mock.calls[0][1]).toBeCloseTo(144);
+  });
+
   it('measures and centres the view beside the rulers', () => {
     useEditorStore.setState({ drawingMode: 'cad' });
     canvas.setViewportTransform([2, 0, 0, 2, 0, 0]);
@@ -199,21 +238,33 @@ describe('Navigator', () => {
       vi.advanceTimersByTime(2000);
       const drawObject = vi.spyOn(shape, 'drawObject');
 
-      // Panning: the outline follows at once, the scene waits until it settles.
+      // Panning moves only the outline: the scene layer is not redrawn.
       canvas.setViewportTransform([1, 0, 0, 1, -30, 0]);
       canvas.renderAll();
       canvas.setViewportTransform([1, 0, 0, 1, -60, 0]);
       canvas.renderAll();
-      vi.advanceTimersByTime(200);
+      vi.advanceTimersByTime(2000);
       expect(drawObject).not.toHaveBeenCalled();
-      vi.advanceTimersByTime(400);
-      expect(drawObject).toHaveBeenCalledTimes(1);
 
       // A change of the scene itself is redrawn after the short delay.
       shape.set({ left: 300 });
       canvas.renderAll();
       vi.advanceTimersByTime(100);
+      expect(drawObject).toHaveBeenCalledTimes(1);
+
+      // A render that changes both the view and the objects (document load,
+      // undo) still redraws the scene.
+      canvas.add(new fabric.Rect({ left: 0, top: 0, width: 10, height: 10, strokeWidth: 0 }));
+      canvas.setViewportTransform([1, 0, 0, 1, -90, 0]);
+      canvas.renderAll();
+      vi.advanceTimersByTime(100);
       expect(drawObject).toHaveBeenCalledTimes(2);
+      shape.fire('moving', {} as never);
+      canvas.fire('object:moving', { target: shape } as never);
+      canvas.setViewportTransform([1, 0, 0, 1, -120, 0]);
+      canvas.renderAll();
+      vi.advanceTimersByTime(100);
+      expect(drawObject).toHaveBeenCalledTimes(3);
     } finally {
       vi.useRealTimers();
     }

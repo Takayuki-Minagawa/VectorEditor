@@ -183,6 +183,13 @@ describe('insetLeftTop', () => {
       .toEqual({ left: 10, top: 5, width: 100, height: 60 });
   });
 
+  it('insets each axis separately and ignores negative insets', () => {
+    expect(insetLeftTop({ left: 10, top: 5, width: 100, height: 60 }, 20, -180))
+      .toEqual({ left: 30, top: 5, width: 80, height: 60 });
+    expect(insetLeftTop({ left: 10, top: 5, width: 100, height: 60 }, -5, 8))
+      .toEqual({ left: 10, top: 13, width: 100, height: 52 });
+  });
+
   it('never produces a negative size', () => {
     expect(insetLeftTop({ left: 0, top: 0, width: 10, height: 30 }, 20))
       .toEqual({ left: 10, top: 20, width: 0, height: 10 });

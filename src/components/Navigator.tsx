@@ -29,8 +29,11 @@ const HEIGHT = 140;
 const REDRAW_DELAY_MS = 80;
 /** Upper bound of the redraw delay when the scene is slow to render. */
 const MAX_REDRAW_DELAY_MS = 1000;
-/** Quiet time after the view last moved before the scene is redrawn. */
-const VIEW_SETTLE_DELAY_MS = 250;
+/** Canvas events that change what the overview shows. */
+const SCENE_EVENTS = [
+  'object:added', 'object:removed', 'object:modified',
+  'object:moving', 'object:scaling', 'object:rotating', 'object:skewing',
+] as const;
 const STEP_KEYS: readonly string[] = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
 /** Above this count objects are drawn as boxes to keep redraws cheap. */
 const MAX_DETAILED_OBJECTS = 400;
@@ -95,8 +98,13 @@ function viewportInput(canvas: fabric.Canvas, wrapper: HTMLElement, rulerInset: 
   const transform = canvas.viewportTransform;
   return {
     // The rulers cover the wrapper's left and top edges, so the usable view
-    // starts beside them.
-    wrapper: insetLeftTop(clientRect(wrapper), rulerInset),
+    // starts beside them. In a scrolled illustration they scroll away with
+    // the page, which uncovers that edge again.
+    wrapper: insetLeftTop(
+      clientRect(wrapper),
+      rulerInset - wrapper.scrollLeft,
+      rulerInset - wrapper.scrollTop,
+    ),
     canvas: clientRect(canvas.lowerCanvasEl),
     zoom: canvas.getZoom(),
     panX: transform?.[4] ?? 0,
@@ -126,6 +134,8 @@ export default function Navigator({
   const dragging = useRef(false);
   /** Duration of the last scene render, used to pace the next one. */
   const lastDrawMs = useRef(0);
+  /** Whether the scene may differ from what the layer shows. */
+  const sceneDirty = useRef(true);
   const isCad = drawingMode === 'cad';
 
   const paint = useCallback(() => {
@@ -160,6 +170,7 @@ export default function Navigator({
   const draw = useCallback(() => {
     if (!canvas || !wrapper || !canvas.lowerCanvasEl) return;
     const started = performance.now();
+    sceneDirty.current = false;
     const ratio = window.devicePixelRatio || 1;
     const layer = sizedLayer(layerRef.current, ratio);
     layerRef.current = layer;
@@ -226,55 +237,49 @@ export default function Navigator({
     }, navigatorRedrawDelay(lastDrawMs.current, REDRAW_DELAY_MS, MAX_REDRAW_DELAY_MS));
   }, [draw]);
 
-  // Panning, zooming and scrolling move only the view outline, so they repaint
-  // the cached scene at once and redraw it a single time when they stop.
-  const settleTimer = useRef<number | null>(null);
-  const followView = useCallback(() => {
-    paint();
-    if (settleTimer.current !== null) window.clearTimeout(settleTimer.current);
-    settleTimer.current = window.setTimeout(() => {
-      settleTimer.current = null;
-      scheduleDraw();
-    }, VIEW_SETTLE_DELAY_MS);
-  }, [paint, scheduleDraw]);
-
+  // Panning, zooming and scrolling move only the view outline: the cached
+  // scene is repainted at once and redrawn only if the objects changed too.
   useEffect(() => {
     draw();
     if (!canvas || !wrapper) return undefined;
     const viewKey = () => `${canvas.viewportTransform.join(',')}|${canvas.width}x${canvas.height}`;
     let lastViewKey = viewKey();
-    const dispose = canvas.on('after:render', () => {
+    const markSceneDirty = () => {
+      sceneDirty.current = true;
+    };
+    const disposers = SCENE_EVENTS.map((name) => canvas.on(name, markSceneDirty));
+    disposers.push(canvas.on('after:render', () => {
       const key = viewKey();
       if (key === lastViewKey) {
-        scheduleDraw();
-        return;
+        // Nothing moved the view, so the render is about the scene itself.
+        sceneDirty.current = true;
+      } else {
+        lastViewKey = key;
+        paint();
       }
-      lastViewKey = key;
-      followView();
-    });
-    wrapper.addEventListener('scroll', followView, { passive: true });
+      if (sceneDirty.current) scheduleDraw();
+    }));
+    wrapper.addEventListener('scroll', paint, { passive: true });
     window.addEventListener('resize', scheduleDraw);
     // Side panels and the header resize the wrapper without a window resize.
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(followView);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(paint);
     observer?.observe(wrapper);
     if (canvas.lowerCanvasEl) observer?.observe(canvas.lowerCanvasEl);
     return () => {
-      dispose();
+      disposers.forEach((dispose) => dispose());
       observer?.disconnect();
-      wrapper.removeEventListener('scroll', followView);
+      wrapper.removeEventListener('scroll', paint);
       window.removeEventListener('resize', scheduleDraw);
-      [timer, settleTimer].forEach((pending) => {
-        if (pending.current !== null) {
-          window.clearTimeout(pending.current);
-          pending.current = null;
-        }
-      });
+      if (timer.current !== null) {
+        window.clearTimeout(timer.current);
+        timer.current = null;
+      }
     };
-  }, [canvas, draw, followView, scheduleDraw, wrapper]);
+  }, [canvas, draw, paint, scheduleDraw, wrapper]);
 
   useEffect(() => {
-    followView();
-  }, [followView, viewport]);
+    paint();
+  }, [paint, viewport]);
 
   /** Moves the main view so that the scene `point` is at its centre. */
   const centreOn = (point: NavPoint) => {
@@ -303,12 +308,13 @@ export default function Navigator({
     ));
   };
 
-  // Arrow keys step the view (Shift for a larger step). The event stops here
-  // so the editor's own arrow keys do not also nudge the selection.
+  // Arrow keys step the view (Shift for a larger step). Every arrow key stops
+  // here, modified or not, so the editor never also nudges the selection.
   const onKeyDown = (event: ReactKeyboardEvent<HTMLCanvasElement>) => {
-    if (!STEP_KEYS.includes(event.key) || event.altKey || event.ctrlKey || event.metaKey) return;
-    event.preventDefault();
+    if (!STEP_KEYS.includes(event.key)) return;
     event.stopPropagation();
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
     if (!canvas || !wrapper || !canvas.lowerCanvasEl) return;
     const visible = visibleSceneRect(viewportInput(canvas, wrapper, rulerInset));
     if (visible) centreOn(steppedViewCenter(visible, event.key as NavigatorStepKey, event.shiftKey));

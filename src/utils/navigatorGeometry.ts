@@ -131,14 +131,18 @@ export function panToViewCenter(
   };
 }
 
-/** Shrinks a rectangle from its left and top edges, e.g. by the ruler strips. */
-export function insetLeftTop(rect: NavRect, inset: number): NavRect {
-  const amount = Math.max(0, inset);
+/**
+ * Shrinks a rectangle from its left and top edges, e.g. by the ruler strips.
+ * Negative insets (a strip scrolled out of view) count as none.
+ */
+export function insetLeftTop(rect: NavRect, insetLeft: number, insetTop = insetLeft): NavRect {
+  const left = Math.min(Math.max(0, insetLeft), rect.width);
+  const top = Math.min(Math.max(0, insetTop), rect.height);
   return {
-    left: rect.left + Math.min(amount, rect.width),
-    top: rect.top + Math.min(amount, rect.height),
-    width: Math.max(0, rect.width - amount),
-    height: Math.max(0, rect.height - amount),
+    left: rect.left + left,
+    top: rect.top + top,
+    width: rect.width - left,
+    height: rect.height - top,
   };
 }
 
@@ -162,7 +166,8 @@ export function steppedViewCenter(visible: NavRect, key: NavigatorStepKey, large
 
 /**
  * Delay before the next overview redraw: the base delay, stretched so that
- * rendering a heavy scene takes at most about a quarter of the time.
+ * rendering a heavy scene takes about a fifth of the time, until the
+ * maximum delay caps it.
  */
 export function navigatorRedrawDelay(lastDrawMs: number, baseMs: number, maxMs: number): number {
   if (!Number.isFinite(lastDrawMs) || lastDrawMs <= 0) return baseMs;
