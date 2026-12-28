@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as fabric from 'fabric';
 import { useEditorStore } from '../store/useEditorStore';
+import { useUiStore } from '../store/useUiStore';
 import { useI18n } from '../i18n/useI18n';
 import type { CadUnit } from '../types';
 import { findCadSnap } from '../utils/cadSnapping';
@@ -53,7 +54,9 @@ export default function GeometryTools() {
     const resolve = (e: fabric.TPointerEvent): DrawingPoint => {
       const raw = canvas.getScenePoint(e);
       if (drawingMode === 'cad') {
-        const candidate = findCadSnap(canvas.getObjects(), raw, 10 / canvas.getZoom());
+        const candidate = findCadSnap(canvas.getObjects(), raw, 10 / canvas.getZoom(), {
+          kinds: new Set(useUiStore.getState().osnapKinds),
+        });
         if (candidate) return candidate.point;
       }
       const state = useEditorStore.getState();

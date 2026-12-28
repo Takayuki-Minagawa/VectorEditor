@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as fabric from 'fabric';
 import {
   findCadSnap,
+  type CadSnapKind,
   getObjectSnapGeometry,
   resolveSemanticAnchor,
   snapCandidateToAnchor,
@@ -219,5 +220,165 @@ describe('CAD object snapping', () => {
     };
 
     expect(() => getObjectSnapGeometry(section)).toThrow('unexpected transform failure');
+  });
+
+  describe('extended snap kinds', () => {
+    const only = (...kinds: CadSnapKind[]) => ({ kinds: new Set(kinds) });
+
+    it('snaps to the four quadrant points of circles and ellipses', () => {
+      const circle = new fabric.Circle({ left: 100, top: 100, radius: 20 });
+      expect(findCadSnap([circle], { x: 121, y: 100.5 }, 3)).toMatchObject({
+        point: { x: 120, y: 100 },
+        kind: 'quadrant',
+      });
+      const ellipse = new fabric.Ellipse({ left: 0, top: 0, rx: 40, ry: 10, angle: 90 });
+      const snap = findCadSnap([ellipse], { x: 0.5, y: 39 }, 3);
+      expect(snap?.kind).toBe('quadrant');
+      expect(snap?.point.x).toBeCloseTo(0, 6);
+      expect(snap?.point.y).toBeCloseTo(40, 6);
+    });
+
+    it('does not expose outline snaps for partial arcs', () => {
+      const arc = new fabric.Circle({ left: 0, top: 0, radius: 20, startAngle: 0, endAngle: 90 });
+      const geometry = getObjectSnapGeometry(arc);
+      expect(geometry.candidates.map((candidate) => candidate.kind)).toEqual(['center']);
+      expect(geometry.circles ?? []).toHaveLength(0);
+    });
+
+    it('finds the perpendicular foot from the base point on a segment', () => {
+      const line = new fabric.Line([0, 0, 100, 0]);
+      const options = { basePoint: { x: 30, y: 50 } };
+      expect(findCadSnap([line], { x: 31, y: 1 }, 3, options)).toMatchObject({
+        point: { x: 30, y: 0 },
+        kind: 'perpendicular',
+      });
+      // No base point, or a foot beyond the segment, yields no perpendicular.
+      expect(findCadSnap([line], { x: 31, y: 1 }, 3, only('perpendicular'))).toBeNull();
+      expect(findCadSnap([line], { x: 119, y: 1 }, 3, {
+        basePoint: { x: 120, y: 50 },
+        ...only('perpendicular'),
+      })).toBeNull();
+      // A base point on the line itself has no perpendicular direction.
+      expect(findCadSnap([line], { x: 30, y: 1 }, 3, {
+        basePoint: { x: 30, y: 0 },
+        ...only('perpendicular'),
+      })).toBeNull();
+    });
+
+    it('finds perpendicular and tangent points on a circle', () => {
+      const circle = new fabric.Circle({ left: 0, top: 0, radius: 10 });
+      const perpendicular = findCadSnap([circle], { x: 10.5, y: 0.5 }, 2, {
+        basePoint: { x: 50, y: 0 },
+        ...only('perpendicular'),
+      });
+      expect(perpendicular?.kind).toBe('perpendicular');
+      expect(perpendicular?.point.x).toBeCloseTo(10, 6);
+      expect(perpendicular?.point.y).toBeCloseTo(0, 6);
+
+      // From (20, 0) the tangent points of a r=10 circle are at ±60°.
+      const tangent = findCadSnap([circle], { x: 5.2, y: 8.4 }, 2, {
+        basePoint: { x: 20, y: 0 },
+        ...only('tangent'),
+      });
+      expect(tangent?.kind).toBe('tangent');
+      expect(tangent?.point.x).toBeCloseTo(5, 6);
+      expect(tangent?.point.y).toBeCloseTo(Math.sqrt(75), 6);
+      const base = { x: 20, y: 0 };
+      const radial = tangent!.point;
+      expect(radial.x * (base.x - radial.x) + radial.y * (base.y - radial.y)).toBeCloseTo(0, 6);
+
+      // A base point inside the circle has no tangent.
+      expect(findCadSnap([circle], { x: 5.2, y: 8.4 }, 2, {
+        basePoint: { x: 1, y: 1 },
+        ...only('tangent'),
+      })).toBeNull();
+    });
+
+    it('skips circle outline snaps for non-uniformly scaled circles', () => {
+      const squashed = new fabric.Circle({ left: 0, top: 0, radius: 10, scaleX: 2 });
+      expect(getObjectSnapGeometry(squashed).circles ?? []).toHaveLength(0);
+      expect(findCadSnap([squashed], { x: 20.4, y: 0 }, 2)?.kind).toBe('quadrant');
+      const scaled = new fabric.Circle({ left: 0, top: 0, radius: 10, scaleX: 2, scaleY: 2 });
+      expect(getObjectSnapGeometry(scaled).circles).toMatchObject([{ radius: 20 }]);
+    });
+
+    it('uses nearest only as a fallback behind exact snaps', () => {
+      const line = new fabric.Line([0, 0, 100, 0]);
+      expect(findCadSnap([line], { x: 37, y: 1.5 }, 3)).toMatchObject({
+        point: { x: 37, y: 0 },
+        kind: 'nearest',
+      });
+      // Near the end the exact endpoint wins although nearest is closer.
+      expect(findCadSnap([line], { x: 98, y: 1 }, 3)?.kind).toBe('endpoint');
+      const circle = new fabric.Circle({ left: 200, top: 0, radius: 10 });
+      const onCircle = findCadSnap([circle], { x: 207.5, y: 7.5 }, 3);
+      expect(onCircle?.kind).toBe('nearest');
+      expect(Math.hypot(onCircle!.point.x - 200, onCircle!.point.y)).toBeCloseTo(10, 6);
+    });
+
+    it('honours the enabled kinds', () => {
+      const line = new fabric.Line([0, 0, 100, 0]);
+      expect(findCadSnap([line], { x: 1, y: 1 }, 3, only('midpoint'))).toBeNull();
+      expect(findCadSnap([line], { x: 1, y: 1 }, 3, only('nearest'))?.kind).toBe('nearest');
+      expect(findCadSnap([line], { x: 1, y: 1 }, 3, only())).toBeNull();
+      const crossing = new fabric.Line([50, -50, 50, 50]);
+      expect(findCadSnap([line, crossing], { x: 50.5, y: 0.5 }, 3, only('endpoint'))).toBeNull();
+    });
+
+    it('prefers an exact snap in range over a closer perpendicular foot', () => {
+      const line = new fabric.Line([0, 0, 200, 0]);
+      setFabricMetadataValues(line, { id: 'line-3', objectKind: 'line' });
+      expect(findCadSnap([line], { x: 2, y: 3 }, 5, { basePoint: { x: 0.3, y: 100 } }))
+        .toMatchObject({ point: { x: 0, y: 0 }, kind: 'endpoint', anchor: 'start' });
+    });
+
+    it('ignores the base point while the pointer is still on it', () => {
+      const line = new fabric.Line([0, 0, 200, 0]);
+      const kinds = new Set<CadSnapKind>(['perpendicular', 'tangent']);
+      // A click without a drag: press and release at the same spot.
+      expect(findCadSnap([line], { x: 60, y: 6 }, 10, { basePoint: { x: 60, y: 6 }, kinds }))
+        .toBeNull();
+      // The second press of a double-click just after a perpendicular snap.
+      expect(findCadSnap([line], { x: 65, y: 4 }, 10, { basePoint: { x: 60, y: 0 }, kinds }))
+        .toBeNull();
+      expect(findCadSnap([line], { x: 65, y: 4 }, 10, { basePoint: { x: 60, y: 100 }, kinds }))
+        .toMatchObject({ point: { x: 60, y: 0 }, kind: 'perpendicular' });
+    });
+
+    it('does not treat bounding-box edges as outlines', () => {
+      const curve = new fabric.Path('M 0 0 C 50 100 150 100 200 0', { fill: '' });
+      const text = new fabric.Textbox('label', { left: 300, top: 300, width: 100 });
+      const kinds = new Set<CadSnapKind>(['perpendicular', 'nearest']);
+      expect(findCadSnap([curve], { x: 60, y: 73 }, 5, { kinds })).toBeNull();
+      expect(findCadSnap([curve], { x: 60, y: 73 }, 5, {
+        basePoint: { x: 57, y: 200 },
+        kinds,
+      })).toBeNull();
+      const edge = text.getCoords()[0];
+      expect(findCadSnap([text], { x: edge.x + 20, y: edge.y + 1 }, 5, { kinds })).toBeNull();
+
+      // A rectangle's box is its outline; its corners stay exact snaps.
+      const rect = new fabric.Rect({ left: 0, top: 0, width: 100, height: 40, strokeWidth: 0 });
+      const [topLeft, topRight] = rect.getCoords();
+      expect(findCadSnap(
+        [rect],
+        { x: topLeft.x + (topRight.x - topLeft.x) * 0.3, y: topLeft.y + 1 },
+        5,
+        { kinds },
+      )?.kind).toBe('nearest');
+    });
+
+    it('keeps derived snaps non-associative', () => {
+      const line = new fabric.Line([0, 0, 100, 0]);
+      setFabricMetadataValues(line, { id: 'line-9', objectKind: 'line' });
+      const snap = findCadSnap([line], { x: 37, y: 1.5 }, 3)!;
+      expect(snapCandidateToAnchor(snap)).toEqual({
+        x: 37,
+        y: 0,
+        objectId: undefined,
+        anchor: undefined,
+        vertexIndex: undefined,
+      });
+    });
   });
 });

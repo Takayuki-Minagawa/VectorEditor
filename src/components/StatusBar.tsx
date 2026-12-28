@@ -3,6 +3,7 @@ import { useEditorStore } from '../store/useEditorStore';
 import { useI18n } from '../i18n/useI18n';
 import { mmToUnit, formatReal } from '../types';
 import type { CadUnit } from '../types';
+import OsnapMenu from './OsnapMenu';
 
 const SCALES = ['1:1', '1:10', '1:20', '1:50', '1:100', '1:200', '1:500'];
 const UNITS: CadUnit[] = ['mm', 'cm', 'm'];
@@ -209,6 +210,7 @@ export default function StatusBar() {
         >
           {t('snapToObjects')}
         </button>
+        {isCad && <OsnapMenu />}
         <button
           className={`status-snap-btn ${snapToGuides ? 'active' : ''}`}
           onClick={toggleSnapToGuides}

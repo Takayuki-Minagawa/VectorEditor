@@ -3,6 +3,7 @@ import * as fabric from 'fabric';
 import type { ToolType } from '../types';
 import type { SemanticAnchor } from '../utils/fabricObjectMetadata';
 import type { BezierNode } from '../utils/bezierPath';
+import { ORTHO_TOOLS } from '../utils/drawingGeometry';
 
 export type DrawingSession =
   | { kind: 'idle'; preview: null }
@@ -43,6 +44,23 @@ export type DrawingSession =
   };
 
 const IDLE_SESSION: DrawingSession = { kind: 'idle', preview: null };
+
+/**
+ * The point a perpendicular or tangent object snap is measured from: the
+ * start of the straight segment being drawn. Shapes dragged from a corner
+ * (rectangles, ellipses, the measure and stretch boxes) have no such segment.
+ */
+export function sessionSnapBasePoint(
+  session: DrawingSession,
+): { x: number; y: number } | null {
+  if (session.kind === 'dragging') {
+    return ORTHO_TOOLS.includes(session.tool) ? session.start : null;
+  }
+  if (session.kind === 'polyline') {
+    return session.points[session.points.length - 1] ?? null;
+  }
+  return null;
+}
 
 export function useDrawingSession(canvas: fabric.Canvas | null) {
   const sessionRef = useRef<DrawingSession>(IDLE_SESSION);
