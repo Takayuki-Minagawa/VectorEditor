@@ -170,16 +170,16 @@ CAD PDF files are generated in millimetres with the requested physical paper siz
 - Form labels, pressed states, keyboard navigation, reduced-motion preferences, and responsive breakpoints are included
 - Toast notifications report save, load, import, export, auto-save, and storage outcomes without blocking the editor
 - Built-in shortcut reference with customizable bindings (stored per browser; a key already used by another action is rejected) and a bilingual help manual
-- Navigator overview that can be toggled from the status bar, the command palette, or an assignable shortcut
+- Navigator overview that can be toggled from the status bar, the command palette, or an assignable shortcut; in both modes, focus it with Tab and use the arrow keys (Shift for larger steps) to move the view
 
 ## Getting started
 
 ### Prerequisites
 
-- Node.js 20.19 or later (required by Vite 8; the CI environment uses Node.js 20)
+- Node.js 20.19+ or 22.12+ (required by Vite 8; the CI environment uses Node.js 20)
 - npm
 
-KaTeX is pinned at `0.19.1` for its trust-restriction security fix and compatibility with the Node.js 20 CI toolchain. Check the Node.js requirement of its CLI dependency before upgrading it.
+KaTeX is pinned to an exact version (`0.19.1`) so rendering and its trust-restriction security fix change only through a deliberate upgrade. Its CLI dependency (`commander` 15) declares Node.js ≥ 22.12, so `npm ci` on Node.js 20 prints an engine warning; the CLI is not used by this app.
 
 ### Install and run
 
@@ -234,7 +234,7 @@ src/
     ProjectManager.tsx     Named projects and version snapshots
     SymbolLibrary.tsx      Browser-local reusable assets
     CommandPalette.tsx     Ctrl/⌘+K action search
-    Navigator.tsx          Overview (minimap) with click/drag view movement
+    Navigator.tsx          Overview (minimap) with click/drag/arrow-key view movement
     OsnapMenu.tsx          CAD object-snap kind menu
     ShortcutHelp.tsx       Shortcut list and binding editor
     ToolPanel.tsx          Registry-driven drawing tools
@@ -295,7 +295,7 @@ The trace domain stages, intermediate-data validation, Fabric conversion, Worker
 
 ### v1.5.1
 
-- Navigator: arrow-key panning on the focused overview (Shift for larger steps), a view outline and centring that account for the rulers, and scene redraws only when objects change.
+- Navigator: arrow-key panning on the focused overview (Shift for larger steps), a view outline and centring that account for the rulers; panning, zooming or scrolling no longer re-render the overview scene (only the view outline is repainted).
 - Refactored `TraceDialog.tsx` into `useTraceSession`, `TracePreview` and `TraceOptionsForm`, and split the editor store into a history engine, a page slice, store effects and types (no behaviour change).
 - Updated dependencies: Vite 8 with `@vitejs/plugin-react` 6, React 19.3.1, KaTeX 0.19.1, svg2pdf.js 2.10, zustand 5.1.1, Playwright 1.66 and other in-range tools.
 
